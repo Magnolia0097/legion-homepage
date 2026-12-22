@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { isLoggedIn, getDisplayNickname, getAdminRole, logout } from '@/lib/firebase'
@@ -87,7 +88,7 @@ export default function BottomNav() {
         {allTabs.map((tab) => {
           const active = isActive(pathname, tab.href)
           return (
-            <a
+            <Link
               key={tab.href}
               href={tab.href}
               className="flex-1 flex flex-col items-center justify-center gap-0.5"
@@ -102,7 +103,7 @@ export default function BottomNav() {
                 {tab.icon}
               </span>
               <span>{tab.label}</span>
-            </a>
+            </Link>
           )
         })}
 
@@ -128,7 +129,7 @@ export default function BottomNav() {
             </span>
           </button>
         ) : (
-          <a
+          <Link
             href={profileTab.href}
             className="flex-1 flex flex-col items-center justify-center gap-0.5"
             style={{
@@ -142,7 +143,7 @@ export default function BottomNav() {
               {profileTab.icon}
             </span>
             <span>{profileTab.label}</span>
-          </a>
+          </Link>
         )}
       </nav>
     </>

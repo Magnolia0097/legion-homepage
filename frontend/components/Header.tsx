@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import ThemeToggle from '@/components/ThemeToggle'
-import { isLoggedIn, getDisplayNickname, logout } from '@/lib/firebase'
+import { signOut, useSession } from '@/lib/session'
 
 const navLinks = [
   { href: '/notice', label: '공지사항' },
@@ -23,14 +23,8 @@ function isActive(pathname: string, href: string) {
 export default function Header() {
   const pathname = usePathname()
   const router = useRouter()
-  const [loggedIn, setLoggedIn] = useState(false)
-  const [nickname, setNickname] = useState('')
+  const { loggedIn, nickname } = useSession()
   const [heroMode, setHeroMode] = useState(false)
-
-  useEffect(() => {
-    setLoggedIn(isLoggedIn())
-    setNickname(getDisplayNickname())
-  }, [pathname])
 
   // 최고관리자 히어로 활성 여부 감지 (body[data-hero] 변화 관찰)
   useEffect(() => {
@@ -42,9 +36,7 @@ export default function Header() {
   }, [])
 
   async function handleLogout() {
-    await logout()
-    setLoggedIn(false)
-    setNickname('')
+    await signOut()
     router.push('/')
   }
 
@@ -113,7 +105,7 @@ export default function Header() {
     <header style={{ background: 'var(--bg-header)', borderBottom: '1px solid var(--border-gold)', position: 'sticky', top: 0, zIndex: 100 }}>
       {/* 상단 골드 라인 */}
       <div style={{ height: '2px', background: 'linear-gradient(90deg, transparent, var(--gold-mid), var(--gold-light), var(--gold-mid), transparent)' }} />
-      <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div className="ui-room max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
         {/* 로고: 성심당 / NANIA · AION 2 텍스트 브랜딩 */}
         <Link
           href="/"
@@ -130,12 +122,12 @@ export default function Header() {
           }}>NANIA · AION 2</span>
         </Link>
         {/* PC nav — 모바일에서는 숨김 */}
-        <nav className="hidden md:flex gap-1 items-center text-sm font-semibold">
+        <nav className="wait-login hidden md:flex gap-1 items-center text-sm font-semibold whitespace-nowrap">
           {navLinks.map((link) => (
             <Link
               key={link.href}
               href={link.href}
-              className="px-3 py-1.5 rounded transition-all duration-200"
+              className="px-2 min-[896px]:px-3 py-1.5 rounded transition-all duration-200"
               style={{
                 color: isActive(pathname, link.href) ? 'var(--gold-light)' : 'var(--text-sub)',
                 border: isActive(pathname, link.href) ? '1px solid var(--border-gold)' : '1px solid transparent',
@@ -150,12 +142,12 @@ export default function Header() {
           {/* 로그인 상태에 따른 버튼 */}
           {loggedIn ? (
             <div className="flex items-center gap-1">
-              <span className="px-2 py-1 text-xs" style={{ color: 'var(--gold-mid)', fontWeight: 600 }}>
-                {nickname || '멤버'}
+              <span className="hidden min-[896px]:inline-block max-w-[7em] truncate px-2 py-1 text-xs" style={{ color: 'var(--gold-mid)', fontWeight: 600 }}>
+                {nickname}
               </span>
               <button
                 onClick={handleLogout}
-                className="px-3 py-1.5 rounded transition-all duration-200 text-xs"
+                className="px-2 min-[896px]:px-3 py-1.5 rounded transition-all duration-200 text-xs"
                 style={{
                   color: 'var(--text-muted)', border: '1px solid transparent',
                   background: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px',
@@ -169,7 +161,7 @@ export default function Header() {
           ) : (
             <Link
               href="/login"
-              className="px-3 py-1.5 rounded transition-all duration-200 text-xs"
+              className="px-2 min-[896px]:px-3 py-1.5 rounded transition-all duration-200 text-xs"
               style={{ color: 'var(--text-muted)', border: '1px solid transparent', textDecoration: 'none' }}
               onMouseEnter={e => {
                 const el = e.currentTarget as HTMLAnchorElement
@@ -188,7 +180,7 @@ export default function Header() {
 
           <Link
             href="/admin/members"
-            className="px-3 py-1.5 rounded transition-all duration-200 text-xs"
+            className="px-2 min-[896px]:px-3 py-1.5 rounded transition-all duration-200 text-xs"
             style={{ color: 'var(--text-muted)', border: '1px solid transparent', textDecoration: 'none' }}
           >
             관리자

@@ -58,7 +58,7 @@ export default function AdminLogsPage() {
       <AdminHeader title="활동 로그" subtitle="최상위 관리자 전용 — 최근 300건" />
 
       {list.status === 'loading' ? (
-        <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        <p className="loading-note text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
       ) : list.status === 'error' ? (
         <div className="text-center py-8"><LoadError what="활동 로그를" onRetry={list.retry} /></div>
       ) : logs.length === 0 ? (

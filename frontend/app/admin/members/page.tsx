@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { memberApi, memberBioApi } from '@/lib/api'
 import { getStoredToken, getAdminRole, getAdminNickname } from '@/lib/firebase'
+import { useIsSuperAdmin } from '@/lib/session'
 import AdminHeader from '@/components/AdminHeader'
 import LoadError from '@/components/LoadError'
 import RichTextEditor, { migrateContent, renderHtml } from '@/components/RichTextEditor'
@@ -61,7 +62,7 @@ export default function AdminMembersPage() {
   const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const isSuperAdmin = useIsSuperAdmin()
   const [myNickname, setMyNickname] = useState('')
 
   // 일반 관리자용 bio 인라인 편집 상태
@@ -74,9 +75,7 @@ export default function AdminMembersPage() {
       router.push('/admin/login')
       return
     }
-    const role = getAdminRole()
-    setIsSuperAdmin(role === 'super')
-    if (role !== 'super') setMyNickname(getAdminNickname())
+    if (getAdminRole() !== 'super') setMyNickname(getAdminNickname())
     loadMembers()
   }, [])
 
@@ -217,7 +216,7 @@ export default function AdminMembersPage() {
 
       {/* 멤버 목록 */}
       {loading ? (
-        <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        <p className="loading-note text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
       ) : failed ? (
         <div className="text-center py-4"><LoadError what="멤버를" onRetry={loadMembers} /></div>
       ) : members.length === 0 ? (

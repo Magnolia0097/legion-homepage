@@ -29,7 +29,12 @@ export default function GalleryV2() {
         {months.status === 'loading' && <div className="v2-in"><div className="v2-skeleton v2-months-loading" /></div>}
         {months.data && selected && <MonthPicker months={months.data} selected={selected} />}
       </GalleryIntro>
-      {selected && <MonthPhotos key={selected} yearMonth={selected} />}
+      {/* 사진은 달 목록과 함께 불러오되, 목록의 높이가 정해진 다음에 보여 줘야 아래로 밀리지 않는다 */}
+      {selected && (
+        <div className="v2-step" data-waiting={months.status === 'loading' || undefined}>
+          <MonthPhotos key={selected} yearMonth={selected} />
+        </div>
+      )}
     </div>
   )
 }

@@ -50,6 +50,12 @@ export default function HomeV2() {
   const latest = useLoad(loadLatestMonth, active)
   const contacts = useLoad(loadContacts, active)
 
+  // 위 칸의 높이가 정해진 다음에 아래 칸을 보여 준다(data-waiting). 불러오기는 모두 함께 시작하므로 더 느려지지는 않는다.
+  const posterRatios = usePhotoRatios(news.data?.posters.flatMap((event) => event.thumbnail_key ?? []) ?? [])
+  const photoRatios = usePhotoRatios(latest.data?.photos.map((photo) => photo.file_key) ?? [])
+  const newsReady = news.status === 'error' || (news.status === 'ok' && posterRatios !== null)
+  const photosReady = latest.status === 'error' || (latest.status === 'ok' && photoRatios !== null)
+
   const pinned = news.data?.notices.find((notice) => notice.is_pinned === 1)
 
   return (
@@ -95,8 +101,8 @@ export default function HomeV2() {
         <div className="v2-in">
           <h2>갓 구운 소식</h2>
           {news.status === 'error' && <LoadError what="소식을" onRetry={news.retry} />}
-          {news.status === 'loading' && <div className="v2-skeleton v2-news-loading" aria-busy="true" />}
-          {news.data && (
+          {!newsReady && <div className="v2-skeleton v2-news-loading" aria-busy="true" />}
+          {news.data && posterRatios && (
             <>
               <p className="v2-sub">
                 {news.data.hasActive
@@ -106,7 +112,7 @@ export default function HomeV2() {
                     : '아직 등록된 이벤트가 없어요.'}
               </p>
               <div className="v2-news">
-                {news.data.posters.length > 0 && <Posters events={news.data.posters} />}
+                {news.data.posters.length > 0 && <Posters events={news.data.posters} ratios={posterRatios} />}
                 <Notices notices={news.data.notices} />
               </div>
             </>
@@ -116,7 +122,7 @@ export default function HomeV2() {
 
       {/* 사진이 한 장도 없으면 이 칸은 통째로 감춘다 */}
       {!(latest.status === 'ok' && !latest.data) && (
-        <section>
+        <section className="v2-step" data-waiting={!newsReady || undefined}>
           <div className="v2-in">
             <div className="v2-head">
               <h2>{latest.data ? `${Number(latest.data.year_month.slice(5))}월 갤러리` : '갤러리'}</h2>
@@ -133,7 +139,7 @@ export default function HomeV2() {
         </section>
       )}
 
-      <section id="join" className="v2-band">
+      <section id="join" className="v2-band v2-step" data-waiting={!(newsReady && photosReady) || undefined}>
         <div className="v2-in v2-join">
           <div>
             <h2>가입은 귓속말로</h2>
@@ -175,10 +181,9 @@ function Sign({ settings }: { settings: Load<SiteSettings> }) {
   )
 }
 
-function Posters({ events }: { events: Event[] }) {
-  const ratios = usePhotoRatios(events.flatMap((event) => event.thumbnail_key ?? []))
+function Posters({ events, ratios }: { events: Event[]; ratios: Record<string, number> }) {
   const ratioOf = (event: Event) => {
-    const ratio = event.thumbnail_key && ratios ? ratios[event.thumbnail_key] : 1
+    const ratio = event.thumbnail_key ? ratios[event.thumbnail_key] : 1
     return Math.min(Math.max(ratio, 0.6), 1.9)
   }
   const total = events.reduce((sum, event) => sum + ratioOf(event), 0)
@@ -188,7 +193,7 @@ function Posters({ events }: { events: Event[] }) {
       {events.map((event) => (
         <Link key={event.id} href={`/event?id=${event.id}`} style={{ flex: `${ratioOf(event)} 1 0` }}>
           <span className="v2-poster" style={{ aspectRatio: ratioOf(event) }}>
-            {event.thumbnail_key && ratios && (
+            {event.thumbnail_key && (
               <Image src={getImageUrl(event.thumbnail_key)} alt={`${event.title.trim()} 포스터`} fill />
             )}
           </span>

@@ -1,9 +1,11 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { galleryApi } from '@/lib/api'
-import { getStoredToken, getAdminRole, getAdminNickname } from '@/lib/firebase'
+import { getStoredToken, getAdminNickname } from '@/lib/firebase'
+import { useIsSuperAdmin } from '@/lib/session'
 import AdminHeader from '@/components/AdminHeader'
 import LoadError from '@/components/LoadError'
 import PhotoCard from '@/components/PhotoCard'
@@ -465,15 +467,14 @@ function BasicUploadForm({ onSuccess }: { onSuccess: () => void }) {
 // ── 메인 페이지 ───────────────────────────────────────────────────
 export default function AdminGalleryPage() {
   const router = useRouter()
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
-  const [months, setMonths] = useState<GalleryMonth[]>([])
+  const isSuperAdmin = useIsSuperAdmin()
+  const [months, setMonths] = useState<GalleryMonth[] | null>(null) // null = 불러오는 중
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
   const [photos, setPhotos] = useState<Photo[]>([])
   const [failed, setFailed] = useState<'months' | 'photos' | null>(null)
 
   useEffect(() => {
     if (!getStoredToken()) { router.push('/admin/login'); return }
-    setIsSuperAdmin(getAdminRole() === 'super')
     loadMonths()
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -515,13 +516,13 @@ export default function AdminGalleryPage() {
 
       {isSuperAdmin && (
         <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-          <a href="/gallery/models"
+          <Link href="/gallery/models"
             style={{ fontSize: '13px', color: 'var(--gold-mid)', textDecoration: 'none', border: '1px solid var(--border-gold)', borderRadius: '6px', padding: '6px 14px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
             onMouseEnter={e => (e.currentTarget.style.borderColor = 'var(--gold-mid)')}
             onMouseLeave={e => (e.currentTarget.style.borderColor = 'var(--border-gold)')}
           >
             ✦ 이달의 모델 아카이브 →
-          </a>
+          </Link>
         </div>
       )}
 
@@ -536,10 +537,12 @@ export default function AdminGalleryPage() {
         <h2 className="text-base font-semibold" style={{ color: 'var(--text-main)' }}>월별 사진 보기</h2>
         {failed === 'months' ? (
           <LoadError what="사진첩을" onRetry={loadMonths} />
+        ) : months === null ? (
+          <p className="loading-note" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : months.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>등록된 사진이 없습니다.</p>
         ) : (
-          <div className="flex flex-wrap gap-2">
+          <div className="appear flex flex-wrap gap-2">
             {months.map(({ year_month, count }) => (
               <button key={year_month} onClick={() => loadPhotos(year_month)}
                 className="px-4 py-2 rounded text-sm font-medium transition-colors"

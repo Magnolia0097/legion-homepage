@@ -3,8 +3,11 @@
 import { useEffect } from 'react'
 import { initAuthListener } from '@/lib/firebase'
 
-// Firebase 토큰 자동 갱신 (1시간마다). 헤더가 버전마다 달라도 앱 전체에서 한 번만 실행되도록 따로 둔다.
+// 앱 전체에서 한 번만 하는 일: Firebase 토큰 자동 갱신(1시간마다)과, 로그인 정보가 화면에 반영됐다는 표시
 export default function AuthListener() {
-  useEffect(() => { initAuthListener() }, [])
+  useEffect(() => {
+    initAuthListener()
+    document.documentElement.dataset.ready = ''
+  }, [])
   return null
 }

@@ -83,6 +83,7 @@ function BioBottomSheet({ member, cfg, onClose }: {
 
   return createPortal(
     <div
+      className="appear"
       onClick={onClose}
       style={{
         position: 'fixed', inset: 0, zIndex: 9000,
@@ -335,22 +336,23 @@ export default function MembersPage() {
         <h1 style={{ fontSize: '1.8rem', fontWeight: 800, letterSpacing: '0.1em', color: 'var(--gold-light)', textShadow: '0 0 24px rgba(212,160,23,0.3)', margin: 0 }}>
           성심당 멤버
         </h1>
-        {list.status === 'ok' && (
-          <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '6px' }}>총 {members.length}명</p>
-        )}
+        {/* 불러오는 동안에도 한 줄을 비워 두어 아래가 밀리지 않게 한다 */}
+        <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '6px' }}>
+          {list.status === 'ok' ? <span className="appear">총 {members.length}명</span> : '\u00a0'}
+        </p>
       </div>
 
       {/* 멤버 목록 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
         {list.status === 'loading' ? (
-          <p style={{ color: 'var(--text-muted)', textAlign: 'center', paddingTop: '40px' }}>불러오는 중…</p>
+          <p className="loading-note" style={{ color: 'var(--text-muted)', textAlign: 'center', paddingTop: '40px' }}>불러오는 중…</p>
         ) : list.status === 'error' ? (
           <div style={{ textAlign: 'center' }}><LoadError what="멤버를" onRetry={list.retry} /></div>
         ) : members.length === 0 ? (
           <p style={{ color: 'var(--text-muted)', textAlign: 'center', paddingTop: '40px' }}>등록된 멤버가 없습니다.</p>
         ) : (
           grouped.map((group) => (
-            <section key={group.value}>
+            <section key={group.value} className="appear">
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '16px' }}>
                 <span style={{ fontSize: '12px', fontWeight: 700, letterSpacing: '0.12em', color: group.color, flexShrink: 0 }}>
                   {group.label}

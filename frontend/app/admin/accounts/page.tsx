@@ -482,7 +482,7 @@ export default function AdminAccountsPage() {
       <div className="space-y-4">
         <h2 className="text-base font-semibold" style={{ color: 'var(--text-main)' }}>등록된 일반 관리자</h2>
         {loading ? (
-          <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : failed ? (
           <div className="text-center py-4"><LoadError what="관리자 목록을" onRetry={loadAccounts} /></div>
         ) : accounts.length === 0 ? (

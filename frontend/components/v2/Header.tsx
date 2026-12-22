@@ -20,7 +20,7 @@ export default function HeaderV2() {
 
   return (
     <header className="v2 v2-header">
-      <div className="v2-header-in">
+      <div className="v2-header-in ui-room">
         <Link href="/" className="v2-logo">
           <Image src="/toast.svg" alt="" width={38} height={38} loading="eager" />
           <span>
@@ -30,7 +30,7 @@ export default function HeaderV2() {
         </Link>
 
         {/* 모바일에서는 하단 탭이 이 메뉴를 대신한다 */}
-        <nav className="v2-nav" aria-label="주 메뉴">
+        <nav className="v2-nav wait-login" aria-label="주 메뉴">
           {tabs.map(({ href, label }) => (
             <Link key={href} href={href} aria-current={isActive(pathname, href) ? 'page' : undefined}>
               {label}

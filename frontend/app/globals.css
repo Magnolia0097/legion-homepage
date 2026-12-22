@@ -236,3 +236,40 @@ body[data-hero="1"] main {
   -webkit-text-fill-color: transparent;
   animation: shimmer-pulse 5s ease-in-out infinite;
 }
+
+/* ── 부드러운 전환 ── */
+@keyframes appear {
+  from { opacity: 0; }
+}
+
+/* 다 불러온 내용, 새로 열린 창처럼 뒤늦게 나타나는 것 */
+.appear { animation: appear 0.25s ease-out; }
+
+/* "불러오는 중" 안내는 0.3초 넘게 걸릴 때만 보인다. 금방 끝날 때 글자가 번쩍이지 않게 한다. */
+.loading-note { animation: appear 0.2s 0.3s ease-out backwards; }
+
+/* 누르고 고르는 요소의 색 변화. base 레이어라서 요소에 따로 준 transition이 있으면 그쪽을 따른다. */
+@layer base {
+  a, button, input, select, textarea {
+    transition-property: color, background-color, border-color, box-shadow, opacity, filter, transform;
+    transition-duration: 0.18s;
+    transition-timing-function: ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(a, button):active:not(:disabled) { opacity: 0.7; }
+}
+
+/*
+ * 로그인한 사람의 이름, 최고관리자 전용 화면, 구버전 홈의 큰 사진은 첫 화면이 그려진 뒤에야 알 수 있다.
+ * 바뀔 자리를 그때까지 감춰 두었다가 한 번에 보여 준다(layout.tsx의 data-member, data-wait-hero, data-ready).
+ */
+main, nav.wait-login { transition: opacity 0.2s ease-out; }
+html[data-member]:not([data-ready]) .wait-login,
+html[data-member="super"]:not([data-ready]) main,
+html[data-member="admin"]:not([data-ready]) main,
+html[data-wait-hero]:not([data-ready]) main { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .appear, .loading-note { animation-duration: 0.01ms; }
+  a, button, input, select, textarea, main, nav.wait-login { transition-duration: 0.01ms; }
+}

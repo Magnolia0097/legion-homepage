@@ -52,7 +52,7 @@ export default function BottomNavV2() {
             <span>{nickname}</span>
           </button>
         ) : (
-          <Link href="/login" aria-current={isActive(pathname, '/login') ? 'page' : undefined}>
+          <Link href="/login" className="wait-login" aria-current={isActive(pathname, '/login') ? 'page' : undefined}>
             {profileIcon}
             로그인
           </Link>

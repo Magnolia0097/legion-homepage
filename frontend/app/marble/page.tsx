@@ -340,7 +340,7 @@ function Lobby() {
       {/* 방 목록 */}
       <h2 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-sub)' }}>게임 방 목록</h2>
       {loading ? (
-        <p className="text-center py-8 text-sm" style={{ color: 'var(--text-muted)' }}>로딩 중...</p>
+        <p className="loading-note text-center py-8 text-sm" style={{ color: 'var(--text-muted)' }}>로딩 중...</p>
       ) : rooms.length === 0 ? (
         <div className="text-center py-12 rounded-xl" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-dark)' }}>
           <p className="text-3xl mb-2">🔮</p>
@@ -644,7 +644,7 @@ function GameRoom({ roomId }: { roomId: string }) {
     }
   }
 
-  if (loading) return <div className="flex items-center justify-center min-h-[50vh]"><p style={{ color: 'var(--text-muted)' }}>로딩 중...</p></div>
+  if (loading) return <div className="loading-note flex items-center justify-center min-h-[50vh]"><p style={{ color: 'var(--text-muted)' }}>로딩 중...</p></div>
   if (!room) return <div className="flex items-center justify-center min-h-[50vh]"><p style={{ color: 'var(--text-muted)' }}>방을 찾을 수 없습니다</p></div>
 
   const { state } = room
@@ -875,7 +875,7 @@ function MarblePageInner() {
 
 export default function MarblePage() {
   return (
-    <Suspense fallback={<div className="flex items-center justify-center min-h-[50vh]"><p style={{ color: 'var(--text-muted)' }}>로딩 중...</p></div>}>
+    <Suspense fallback={<div className="loading-note flex items-center justify-center min-h-[50vh]"><p style={{ color: 'var(--text-muted)' }}>로딩 중...</p></div>}>
       <MarblePageInner />
     </Suspense>
   )

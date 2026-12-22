@@ -90,7 +90,7 @@ export default function ReactionsPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center min-h-[50vh]">
+      <div className="loading-note flex items-center justify-center min-h-[50vh]">
         <p style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
       </div>
     )
@@ -124,7 +124,7 @@ export default function ReactionsPage() {
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-8 pb-24 space-y-8">
+    <div key="data" className="appear max-w-4xl mx-auto px-4 py-8 pb-24 space-y-8">
       <div>
         <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--gold-light)' }}>반응</h1>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>

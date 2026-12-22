@@ -1,10 +1,11 @@
 'use client'
 
-import { useCallback, useEffect, useState, useRef } from 'react'
+import Link from 'next/link'
 import { useSearchParams, useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useState, useRef } from 'react'
 import { galleryApi, commentApi, likeApi, getImageUrl } from '@/lib/api'
 import type { GalleryMonth, Photo } from '@/types'
-import { getAdminRole } from '@/lib/firebase'
+import { useIsSuperAdmin } from '@/lib/session'
 import { useLoad } from '@/lib/useLoad'
 import LoadError from '@/components/LoadError'
 import PhotoViewer from '@/components/PhotoViewer'
@@ -17,6 +18,16 @@ function SectionTitle({ label }: { label: string }) {
         {label}
       </span>
       <div className="flex-1 h-px" style={{ background: 'linear-gradient(90deg, var(--border-gold), transparent)' }} />
+    </div>
+  )
+}
+
+/** 정적 HTML에 들어가는 첫 화면. 데이터가 오기 전까지 보인다. */
+export function GalleryV1Loading() {
+  return (
+    <div className="space-y-8">
+      <SectionTitle label="사진첩" />
+      <p className="loading-note text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
     </div>
   )
 }
@@ -238,27 +249,17 @@ export default function GalleryV1() {
   const router = useRouter()
   const month = searchParams.get('month')
 
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const isSuperAdmin = useIsSuperAdmin()
   const monthList = useLoad(galleryApi.getMonths)
   const months = monthList.data ?? []
   const photoList = useLoad(useCallback(() => galleryApi.getByMonth(month ?? ''), [month]), !!month)
   const photos = photoList.data ?? NO_PHOTOS
   const [viewerState, setViewerState] = useState<{ index: number; showComments: boolean } | null>(null)
-  const [sortedPhotos, setSortedPhotos] = useState<Photo[]>([])
-
-  useEffect(() => {
-    setIsSuperAdmin(getAdminRole() === 'super')
-  }, [])
-
-  // sortedPhotos 유지
-  useEffect(() => {
-    const sorted = [...photos].sort((a, b) => {
-      if (a.is_featured === 1 && b.is_featured !== 1) return -1
-      if (a.is_featured !== 1 && b.is_featured === 1) return 1
-      return 0
-    })
-    setSortedPhotos(sorted)
-  }, [photos])
+  // 이달의 모델을 맨 앞에 둔다
+  const sortedPhotos = useMemo(
+    () => [...photos].sort((a, b) => Number(b.is_featured === 1) - Number(a.is_featured === 1)),
+    [photos],
+  )
 
   function handleOpen(photo: Photo, showComments: boolean) {
     const index = sortedPhotos.findIndex(p => p.id === photo.id)
@@ -308,14 +309,14 @@ export default function GalleryV1() {
             </div>
           )}
           {photoList.status === 'loading' ? (
-            <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+            <p className="loading-note text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
           ) : photoList.status === 'error' ? (
             <div className="text-center py-8"><LoadError what="사진을" onRetry={photoList.retry} /></div>
           ) : photos.length === 0 ? (
             <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>사진이 없습니다.</p>
           ) : (
             /* 이달의 모델 사진 감지: description에 '이달의 모델' 포함 시 2×3 스팬, 항상 첫 번째 배치 */
-            <div style={{
+            <div className="appear" style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
               gridAutoRows: '192px',
@@ -371,13 +372,13 @@ export default function GalleryV1() {
       <div>
         <SuperSectionHeader label="갤러리" />
         {monthList.status === 'loading' ? (
-          <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : monthList.status === 'error' ? (
           <div className="text-center py-8"><LoadError what="사진첩을" onRetry={monthList.retry} /></div>
         ) : months.length === 0 ? (
           <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>등록된 사진이 없습니다.</p>
         ) : (
-          <div className="space-y-8">
+          <div className="appear space-y-8">
             {years.map(year => (
               <div key={year} className="space-y-4">
                 <h2
@@ -393,7 +394,7 @@ export default function GalleryV1() {
                 </h2>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                   {grouped[year].map(({ year_month, count, thumbnail_key, has_featured }) => (
-                    <a
+                    <Link
                       key={year_month}
                       href={`/gallery?month=${year_month}`}
                       style={{
@@ -479,7 +480,7 @@ export default function GalleryV1() {
                           {count}장
                         </span>
                       </div>
-                    </a>
+                    </Link>
                   ))}
                 </div>
               </div>
@@ -491,18 +492,17 @@ export default function GalleryV1() {
   }
 
   // ── 기존 월별 목록 뷰 ──
+  if (monthList.status === 'loading') return <GalleryV1Loading />
   return (
     <div className="space-y-8">
       <SectionTitle label="사진첩" />
-      {monthList.status === 'loading' ? (
-        <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
-      ) : monthList.status === 'error' ? (
+      {monthList.status === 'error' ? (
         <div className="text-center py-8"><LoadError what="사진첩을" onRetry={monthList.retry} /></div>
       ) : months.length === 0 ? (
         <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>등록된 사진이 없습니다.</p>
       ) : (
         years.map(year => (
-          <div key={year} className="space-y-4">
+          <div key={year} className="appear space-y-4">
             <h2
               className="text-xl font-bold"
               style={{ color: 'var(--gold-mid)', borderBottom: '1px solid var(--border-gold)', paddingBottom: '8px' }}
@@ -511,7 +511,7 @@ export default function GalleryV1() {
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
               {grouped[year].map(({ year_month, count }) => (
-                <a
+                <Link
                   key={year_month}
                   href={`/gallery?month=${year_month}`}
                   className="rounded-lg p-6 text-center transition-colors"
@@ -537,7 +537,7 @@ export default function GalleryV1() {
                     {formatYearMonth(year_month)}
                   </p>
                   <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>{count}장</p>
-                </a>
+                </Link>
               ))}
             </div>
           </div>

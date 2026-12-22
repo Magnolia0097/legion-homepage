@@ -13,6 +13,7 @@ import UiVersionBar from '@/components/UiVersionBar'
 import HeaderV2 from '@/components/v2/Header'
 import FooterV2 from '@/components/v2/Footer'
 import BottomNavV2 from '@/components/v2/BottomNav'
+import PageMain from '@/components/PageMain'
 
 const BASE_URL = 'https://nania-ssimdang.pages.dev'
 
@@ -103,10 +104,13 @@ export default function RootLayout({
             --border-dark: rgba(138,92,0,0.12);
           }
         `}} />
-        {/* 페이지 로드 시 저장된 인터페이스 버전(기본 v2) + 테마 + A안 즉시 적용 (깜빡임 방지) */}
+        {/* 화면을 그리기 전에 저장된 인터페이스 버전(기본 v2), 테마, 로그인 여부를 적용한다 (깜빡임 방지).
+            data-member와 data-wait-hero는 이름, 전용 화면, 구버전 홈의 큰 사진이 준비될 때까지 그 자리를 감추는 데 쓴다(globals.css).
+            3초가 지나면 무조건 보여 준다.
+            --hold는 새로고침하기 전에 보던 자리다. 그만큼 본문을 길게 잡아야 브라우저가 그 자리로 돌아간다(ScrollKeeper.tsx). */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{if(localStorage.getItem('ui_version')==='v1')document.documentElement.setAttribute('data-ui','v1');}catch(e){}(function(){var t=localStorage.getItem('theme')||'dark';document.documentElement.setAttribute('data-theme',t);document.documentElement.setAttribute('data-preview-theme','a');})();`,
+            __html: `(function(){var d=document.documentElement,g=function(k){try{return localStorage.getItem(k)}catch(e){return null}},m=g('admin_role')||g('user_role'),v1=g('ui_version')==='v1';if(v1)d.setAttribute('data-ui','v1');d.setAttribute('data-theme',g('theme')||'dark');d.setAttribute('data-preview-theme','a');if(m)d.setAttribute('data-member',m);if(v1&&g('hero_enabled')==='1'&&location.pathname==='/')d.setAttribute('data-wait-hero','');setTimeout(function(){d.setAttribute('data-ready','')},3000);try{var t=JSON.parse(sessionStorage.getItem('tops'))[location.pathname+'?'+location.search.slice(1)];if(t&&performance.getEntriesByType('navigation')[0].type!=='navigate')d.style.setProperty('--hold',t+'px')}catch(e){}})();`,
           }}
         />
       </head>
@@ -117,9 +121,7 @@ export default function RootLayout({
           <UiSwitch v1={<Header />} v2={<HeaderV2 />} />
           {/* 최고관리자 히어로 포탈 마운트 포인트 — 비어있을 때는 렌더링 없음 */}
           <div id="hero-root" />
-          <main className="flex-1 max-w-4xl mx-auto w-full px-4 py-8 pb-20 md:pb-8">
-            {children}
-          </main>
+          <PageMain>{children}</PageMain>
           <UiSwitch v1={<><Footer /><BottomNav /></>} v2={<><FooterV2 /><BottomNavV2 /></>} />
         </ThemeProvider>
       </body>

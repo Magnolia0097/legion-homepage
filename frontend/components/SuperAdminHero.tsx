@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { galleryApi, getImageUrl } from '@/lib/api'
 import type { Photo } from '@/types'
@@ -57,7 +58,7 @@ export default function SuperAdminHero() {
 
   return (
     <>
-    <section className="hero-section" style={{
+    <section className="appear hero-section" style={{
       position: 'relative', width: '100vw', height: '100vh',
       overflow: 'hidden', fontFamily: "'Pretendard', 'Noto Sans KR', sans-serif",
     }}>
@@ -126,9 +127,9 @@ export default function SuperAdminHero() {
           {heroDesc}
         </p>
         <div style={{ marginTop: 24, display: 'flex', gap: 12, alignItems: 'center' }}>
-          <a href={galleryLink} style={{ background: '#fff', color: '#0a0a0f', padding: '11px 26px', borderRadius: '100px', fontSize: '0.82rem', fontWeight: 700, textDecoration: 'none', display: 'inline-block' }}>
+          <Link href={galleryLink} style={{ background: '#fff', color: '#0a0a0f', padding: '11px 26px', borderRadius: '100px', fontSize: '0.82rem', fontWeight: 700, textDecoration: 'none', display: 'inline-block' }}>
             갤러리 보기
-          </a>
+          </Link>
         </div>
       </div>
 
@@ -159,9 +160,9 @@ export default function SuperAdminHero() {
         <span style={{ color: '#ffb7cc' }}>{titlePink}</span>
       </h2>
       <p style={{ fontSize: '0.85rem', color: 'rgba(255,255,255,0.55)', lineHeight: 1.7, marginBottom: 20 }}>{heroDesc}</p>
-      <a href={galleryLink} style={{ background: '#fff', color: '#0a0a0f', padding: '11px 26px', borderRadius: '100px', fontSize: '0.82rem', fontWeight: 700, textDecoration: 'none', display: 'inline-block' }}>
+      <Link href={galleryLink} style={{ background: '#fff', color: '#0a0a0f', padding: '11px 26px', borderRadius: '100px', fontSize: '0.82rem', fontWeight: 700, textDecoration: 'none', display: 'inline-block' }}>
         갤러리 보기
-      </a>
+      </Link>
     </div>
     </>
   )

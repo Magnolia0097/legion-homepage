@@ -263,7 +263,7 @@ export default function AdminNoticePage() {
       {/* 공지 목록 */}
       <div className="space-y-3">
         {loading ? (
-          <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : failed ? (
           <div className="text-center py-4"><LoadError what="공지를" onRetry={loadNotices} /></div>
         ) : notices.length === 0 ? (

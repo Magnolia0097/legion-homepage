@@ -24,6 +24,14 @@ export function useSession() {
   return { loggedIn: raw !== '', isAdmin: role === 'admin', nickname: nickname || '멤버' }
 }
 
+/**
+ * 최고관리자인지. 최고관리자에게는 홈, 공지, 이벤트, 갤러리가 다른 모양으로 나온다.
+ * 페이지를 옮겨 왔을 때는 첫 렌더부터 맞는 값이라 일반 화면이 먼저 비치지 않는다.
+ */
+export function useIsSuperAdmin(): boolean {
+  return useSyncExternalStore(subscribe, () => getAdminRole() === 'super', () => false)
+}
+
 export async function signOut() {
   await logout()
   listeners.forEach((notify) => notify())

@@ -1,8 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { logout, getAdminRole, hasPermission, initAuthListener } from '@/lib/firebase'
+import { useLayoutEffect, useState } from 'react'
+import { getAdminRole, hasPermission } from '@/lib/firebase'
+import { signOut } from '@/lib/session'
 
 // 권한별 링크 정의 (permission: null = 최상위만, 'any' = 모든 관리자, 나머지 = 해당 권한 보유자)
 const NAV_LINKS = [
@@ -21,25 +23,23 @@ interface Props {
 
 export default function AdminHeader({ title, subtitle }: Props) {
   const router = useRouter()
-  // localStorage는 hydration 후에만 접근 가능 → useState + useEffect로 읽어야 리렌더 보장
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  // localStorage는 hydration 후에만 읽을 수 있다. 화면에 그려지기 전에 읽어 메뉴가 뒤늦게 끼어들지 않게 한다.
+  const [role, setRole] = useState<ReturnType<typeof getAdminRole>>(null)
+  const isSuperAdmin = role === 'super'
 
-  useEffect(() => {
-    setIsSuperAdmin(getAdminRole() === 'super')
-    // Firebase 토큰 자동 갱신 리스너 등록 (모든 관리자 페이지 공통)
-    initAuthListener()
-  }, [])
+  useLayoutEffect(() => { setRole(getAdminRole()) }, [])
 
   // 최상위 관리자: 모든 링크 표시 / 일반 관리자: 해당 권한 링크만
   const visibleLinks = NAV_LINKS.filter((link) => {
     if (isSuperAdmin) return true
+    if (!role) return false
     if (link.permission === null) return false          // super-only 링크 숨김
     if (link.permission === 'any') return true          // 모든 관리자 접근 가능
     return hasPermission(link.permission)
   })
 
   async function handleLogout() {
-    await logout()
+    await signOut()
     router.push('/admin/login')
   }
 
@@ -55,7 +55,7 @@ export default function AdminHeader({ title, subtitle }: Props) {
         <div className="flex items-center gap-4 flex-wrap justify-end">
           <div className="flex gap-4 text-sm flex-wrap">
             {visibleLinks.map((link) => (
-              <a
+              <Link
                 key={link.href}
                 href={link.href}
                 style={{ color: 'var(--text-muted)', textDecoration: 'none' }}
@@ -63,34 +63,34 @@ export default function AdminHeader({ title, subtitle }: Props) {
                 onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
             {isSuperAdmin && (
               <>
-                <a
+                <Link
                   href="/admin/users"
                   style={{ color: 'var(--text-muted)', textDecoration: 'none' }}
                   onMouseEnter={e => (e.currentTarget.style.color = 'var(--gold-mid)')}
                   onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
                 >
                   사용자 관리
-                </a>
-                <a
+                </Link>
+                <Link
                   href="/admin/accounts"
                   style={{ color: 'var(--text-muted)', textDecoration: 'none' }}
                   onMouseEnter={e => (e.currentTarget.style.color = 'var(--gold-mid)')}
                   onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
                 >
                   관리자 관리
-                </a>
-                <a
+                </Link>
+                <Link
                   href="/admin/logs"
                   style={{ color: 'var(--text-muted)', textDecoration: 'none' }}
                   onMouseEnter={e => (e.currentTarget.style.color = 'var(--gold-mid)')}
                   onMouseLeave={e => (e.currentTarget.style.color = 'var(--text-muted)')}
                 >
                   활동 로그
-                </a>
+                </Link>
               </>
             )}
           </div>

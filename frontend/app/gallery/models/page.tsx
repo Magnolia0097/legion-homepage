@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { galleryApi, getImageUrl } from '@/lib/api'
 import { getAdminRole } from '@/lib/firebase'
@@ -29,7 +30,7 @@ type TimelineItem =
 
 function ModelCard({ photo, isFirst, align }: { photo: Photo; isFirst: boolean; align: 'left' | 'right' }) {
   return (
-    <a href={'/gallery?month=' + photo.taken_date.slice(0, 7)} style={{ textDecoration: 'none', display: 'block' }}>
+    <Link href={'/gallery?month=' + photo.taken_date.slice(0, 7)} style={{ textDecoration: 'none', display: 'block' }}>
       <div
         style={{
           background: 'var(--bg-card)',
@@ -96,7 +97,7 @@ function ModelCard({ photo, isFirst, align }: { photo: Photo; isFirst: boolean; 
           )}
         </div>
       </div>
-    </a>
+    </Link>
   )
 }
 
@@ -153,7 +154,7 @@ export default function ModelArchivePage() {
       </div>
 
       {list.status === 'loading' ? (
-        <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '60px 0' }}>불러오는 중...</p>
+        <p className="loading-note" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '60px 0' }}>불러오는 중...</p>
       ) : list.status === 'error' ? (
         <div style={{ textAlign: 'center', padding: '40px 0' }}><LoadError what="이달의 모델을" onRetry={list.retry} /></div>
       ) : models.length === 0 ? (

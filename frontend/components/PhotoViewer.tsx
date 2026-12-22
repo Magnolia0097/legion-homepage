@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import { commentApi, likeApi, getImageUrl } from '@/lib/api'
 import type { Photo, Comment } from '@/types'
@@ -43,7 +44,7 @@ export default function PhotoViewer({
   const [showComments, setShowComments] = useState(initialShowComments)
   const [liked, setLiked] = useState(false)
   const [likeCount, setLikeCount] = useState(0)
-  const [isMobile, setIsMobile] = useState(false)
+  const [isMobile, setIsMobile] = useState(() => window.innerWidth < 768) // 사진을 눌러야 뜨므로 서버에서는 그려지지 않는다
   const commentsEndRef = useRef<HTMLDivElement>(null)
 
   const canPrev = currentIndex > 0
@@ -54,7 +55,6 @@ export default function PhotoViewer({
 
   useEffect(() => {
     const check = () => setIsMobile(window.innerWidth < 768)
-    check()
     window.addEventListener('resize', check)
     return () => window.removeEventListener('resize', check)
   }, [])
@@ -254,9 +254,9 @@ export default function PhotoViewer({
         ) : (
           <p style={{ fontSize: '13px', color: 'var(--text-muted)' }}>
             댓글 작성은{' '}
-            <a href="/login" style={{ color: 'var(--gold-mid)', fontWeight: 600, textDecoration: 'none' }}>
+            <Link href="/login" style={{ color: 'var(--gold-mid)', fontWeight: 600, textDecoration: 'none' }}>
               로그인
-            </a>
+            </Link>
             {' '}후 이용할 수 있습니다.
           </p>
         )}
@@ -280,7 +280,7 @@ export default function PhotoViewer({
       {/* 원본 전체화면 */}
       {fullScreen && (
         <div
-          className="fixed inset-0 flex items-center justify-center"
+          className="appear fixed inset-0 flex items-center justify-center"
           style={{ background: 'rgba(0,0,0,0.97)', zIndex: 300, cursor: 'zoom-out' }}
           onClick={() => setFullScreen(false)}
         >
@@ -310,7 +310,7 @@ export default function PhotoViewer({
 
       {/* 메인 뷰어 모달 */}
       <div
-        className="fixed inset-0 flex items-center justify-center"
+        className="appear fixed inset-0 flex items-center justify-center"
         style={{ background: 'rgba(0,0,0,0.9)', zIndex: 200 }}
         onClick={onClose}
       >

@@ -1,13 +1,13 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useLayoutEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { eventApi, getImageUrl } from '@/lib/api'
 import { renderHtml } from '@/components/RichTextEditor'
 import AudioPlayer from '@/components/AudioPlayer'
 import CommentSection from '@/components/CommentSection'
 import LoadError from '@/components/LoadError'
-import { getAdminRole } from '@/lib/firebase'
+import { useIsSuperAdmin } from '@/lib/session'
 import { useLoad } from '@/lib/useLoad'
 
 type Tab = 'active' | 'ended'
@@ -17,7 +17,7 @@ type Tab = 'active' | 'ended'
 function useClientId(): string | null {
   const [id, setId] = useState<string | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => { // 화면에 그려지기 전에 읽어 목록이 잠깐 비치지 않게 한다
     const getParam = () => new URLSearchParams(window.location.search).get('id')
     setId(getParam())
 
@@ -90,7 +90,7 @@ function getDday(endDate: string | null | undefined): string | null {
 export default function EventContent() {
   const router = useRouter()
   const id = useClientId()
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const isSuperAdmin = useIsSuperAdmin()
 
   const list = useLoad(eventApi.getAll)
   const events = list.data ?? []
@@ -98,13 +98,9 @@ export default function EventContent() {
   const [tab, setTab] = useState<Tab>('active')
   const [lightbox, setLightbox] = useState<string | null>(null)
 
-  useEffect(() => {
-    setIsSuperAdmin(getAdminRole() === 'super')
-  }, [])
-
   // ─── 상세 뷰 ───
   if (id) {
-    if (post.status === 'loading') return <p className="py-8 text-center" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+    if (post.status === 'loading') return <p className="loading-note py-8 text-center" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
     if (post.status === 'error') return <div className="py-8 text-center"><LoadError what="이벤트를" onRetry={post.retry} /></div>
 
     const detail = post.data
@@ -120,7 +116,7 @@ export default function EventContent() {
     // ── 최고관리자 상세 뷰 ──
     if (isSuperAdmin) {
       return (
-        <div className="max-w-2xl space-y-6">
+        <div key="post" className="appear max-w-2xl space-y-6">
           <button
             onClick={() => router.push('/event')}
             className="text-sm transition-colors"
@@ -196,7 +192,7 @@ export default function EventContent() {
 
           {lightbox && (
             <div
-              className="fixed inset-0 flex items-center justify-center z-50"
+              className="appear fixed inset-0 flex items-center justify-center z-[200]"
               style={{ background: 'rgba(0,0,0,0.88)' }}
               onClick={() => setLightbox(null)}
             >
@@ -226,7 +222,7 @@ export default function EventContent() {
 
     // ── 기존 상세 뷰 ──
     return (
-      <div className="max-w-2xl space-y-6">
+      <div key="post" className="appear max-w-2xl space-y-6">
         <button
           onClick={() => router.push('/event')}
           className="text-sm transition-colors"
@@ -296,7 +292,7 @@ export default function EventContent() {
 
         {lightbox && (
           <div
-            className="fixed inset-0 flex items-center justify-center z-50"
+            className="appear fixed inset-0 flex items-center justify-center z-[200]"
             style={{ background: 'rgba(0,0,0,0.88)' }}
             onClick={() => setLightbox(null)}
           >
@@ -360,15 +356,15 @@ export default function EventContent() {
         </div>
 
         {list.status === 'loading' ? (
-          <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-center py-12" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : list.status === 'error' ? (
           <div className="text-center py-8"><LoadError what="이벤트를" onRetry={list.retry} /></div>
         ) : filtered.length === 0 ? (
-          <p className="text-center py-12" style={{ color: 'var(--text-muted)' }}>
+          <p key={tab} className="appear text-center py-12" style={{ color: 'var(--text-muted)' }}>
             {tab === 'active' ? '진행중인 이벤트가 없습니다.' : '종료된 이벤트가 없습니다.'}
           </p>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div key={tab} className="appear grid grid-cols-1 sm:grid-cols-2 gap-4">
             {filtered.map((event) => {
               const dday = getDday(event.end_date)
               const isEnded = event.status === 'ended'
@@ -488,15 +484,15 @@ export default function EventContent() {
       </div>
 
       {list.status === 'loading' ? (
-        <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        <p className="loading-note text-center py-12" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
       ) : list.status === 'error' ? (
         <div className="text-center py-8"><LoadError what="이벤트를" onRetry={list.retry} /></div>
       ) : filtered.length === 0 ? (
-        <p className="text-center py-12" style={{ color: 'var(--text-muted)' }}>
+        <p key={tab} className="appear text-center py-12" style={{ color: 'var(--text-muted)' }}>
           {tab === 'active' ? '진행중인 이벤트가 없습니다.' : '종료된 이벤트가 없습니다.'}
         </p>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div key={tab} className="appear grid grid-cols-1 sm:grid-cols-2 gap-4">
           {filtered.map((event) => (
             <button
               key={event.id}

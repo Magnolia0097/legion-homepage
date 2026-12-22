@@ -752,7 +752,7 @@ export default function AdminEventPage() {
       {/* 이벤트 목록 */}
       <div className="space-y-3">
         {loading ? (
-          <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : failed ? (
           <div className="text-center py-4"><LoadError what="이벤트를" onRetry={loadEvents} /></div>
         ) : events.length === 0 ? (

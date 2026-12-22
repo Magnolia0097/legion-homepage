@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useContext, useEffect, useState } from 'react'
+import { crossFade } from '@/lib/crossFade'
 
 type Theme = 'dark' | 'light'
 
@@ -21,8 +22,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   const toggle = () => {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
-    setTheme(next)
-    document.documentElement.setAttribute('data-theme', next)
+    crossFade(() => {
+      setTheme(next)
+      document.documentElement.setAttribute('data-theme', next)
+    })
     localStorage.setItem('theme', next)
   }
 

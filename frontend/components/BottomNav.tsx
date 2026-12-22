@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { isLoggedIn, getDisplayNickname, getAdminRole, logout } from '@/lib/firebase'
 import { tabs, isActive, adminIcon, profileIcon } from '@/components/navTabs'
 
@@ -14,7 +14,7 @@ export default function BottomNav() {
   const [isAdmin, setIsAdmin] = useState(false)
   const [showLogout, setShowLogout] = useState(false)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const logged = isLoggedIn()
     setLoggedIn(logged)
     setNickname(getDisplayNickname())
@@ -99,9 +99,7 @@ export default function BottomNav() {
                 fontWeight: active ? 700 : 400,
               }}
             >
-              <span style={{ color: active ? 'var(--gold-light)' : 'var(--text-muted)' }}>
-                {tab.icon}
-              </span>
+              {tab.icon}
               <span>{tab.label}</span>
             </Link>
           )
@@ -123,7 +121,7 @@ export default function BottomNav() {
               fontFamily: 'inherit',
             }}
           >
-            <span style={{ color: 'var(--gold-mid)' }}>{profileTab.icon}</span>
+            {profileTab.icon}
             <span style={{ maxWidth: '50px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {nickname.slice(0, 5) || '메뉴'}
             </span>
@@ -131,7 +129,7 @@ export default function BottomNav() {
         ) : (
           <Link
             href={profileTab.href}
-            className="flex-1 flex flex-col items-center justify-center gap-0.5"
+            className="wait-login flex-1 flex flex-col items-center justify-center gap-0.5"
             style={{
               color: isAdmin ? 'var(--gold-mid)' : 'var(--text-muted)',
               textDecoration: 'none',
@@ -139,9 +137,7 @@ export default function BottomNav() {
               fontWeight: isAdmin ? 700 : 400,
             }}
           >
-            <span style={{ color: isAdmin ? 'var(--gold-mid)' : 'var(--text-muted)' }}>
-              {profileTab.icon}
-            </span>
+            {profileTab.icon}
             <span>{profileTab.label}</span>
           </Link>
         )}

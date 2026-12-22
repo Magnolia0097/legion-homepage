@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { memberApi, siteSettingsApi, authApi, type SiteSettings } from '@/lib/api'
+import { memberApi, siteSettingsApi, type SiteSettings } from '@/lib/api'
 import { renderHtml } from '@/components/RichTextEditor'
 import type { Member } from '@/types'
 import SuperAdminHero from '@/components/SuperAdminHero'
+import { useIsSuperAdmin } from '@/lib/session'
 import { useUiVersion } from '@/lib/uiVersion'
 
 // 홈 화면에 표시할 주요 직급 (이 목록에 없는 직급은 홈에서 숨김)
@@ -55,6 +56,7 @@ function BottomSheet({ onClose, children }: { onClose: () => void; children: Rea
 
   return createPortal(
     <div
+      className="appear"
       onClick={onClose}
       style={{
         position: 'fixed', inset: 0, zIndex: 9000,
@@ -193,15 +195,17 @@ function RoleLabel({ role }: { role: string }) {
   )
 }
 
+/** 이달의 모델을 홈에 띄울지는 설정을 받아야 안다. 그때 큰 사진이 끼어들면 화면 전체가 밀리므로 지난번 값으로 먼저 그린다. */
+const HERO_KEY = 'hero_enabled'
+
 // 구버전 홈
 export default function HomeV1() {
   const active = useUiVersion() === 'v1'
   const [members, setMembers] = useState<Member[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(false)
-  const [settings, setSettings] = useState<SiteSettings>({ join_conditions: '', join_method: '', hero_enabled: '0' })
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
-  const [heroRoot, setHeroRoot] = useState<Element | null>(null)
+  const [settings, setSettings] = useState<SiteSettings | null>(null)
+  const isSuperAdmin = useIsSuperAdmin()
 
   function loadMembers() {
     setLoading(true)
@@ -218,15 +222,10 @@ export default function HomeV1() {
   useEffect(() => {
     if (!active) return // 첫 렌더에는 신·구버전이 함께 있다. 고른 쪽만 API를 부른다
     loadMembers()
-    siteSettingsApi.get().then(setSettings).catch(() => {})
-    setHeroRoot(document.getElementById('hero-root'))
-
-    const token = typeof window !== 'undefined' ? localStorage.getItem('firebase_token') : null
-    if (token) {
-      authApi.verify().then((res) => {
-        if (res.isSuperAdmin) setIsSuperAdmin(true)
-      }).catch(() => {})
-    }
+    siteSettingsApi.get().then((next) => {
+      setSettings(next)
+      localStorage.setItem(HERO_KEY, next.hero_enabled)
+    }).catch(() => {})
   }, [active])
 
   const grouped = members.reduce<Record<string, Member[]>>((acc, m) => {
@@ -238,12 +237,13 @@ export default function HomeV1() {
     .filter(r => FEATURED_ROLES.includes(r))
     .sort((a, b) => (ROLE_ORDER[a] ?? 99) - (ROLE_ORDER[b] ?? 99))
 
-  const showHero = isSuperAdmin || settings.hero_enabled === '1'
+  // 최고관리자에게는 서버 응답을 기다리지 않고 바로 보여 준다. 늦게 끼어들면 화면 전체가 아래로 밀린다.
+  const showHero = active && (isSuperAdmin || (settings?.hero_enabled ?? localStorage.getItem(HERO_KEY)) === '1')
 
   return (
     <>
         {/* ── 이달의 모델 히어로 (포탈) ── */}
-        {showHero && heroRoot && createPortal(<SuperAdminHero />, heroRoot)}
+        {showHero && createPortal(<SuperAdminHero />, document.getElementById('hero-root')!)}
 
         {/* ── 새 디자인 ── */}
         <div style={{ width: '100%', background: 'var(--bg-base)' }}>
@@ -268,7 +268,7 @@ export default function HomeV1() {
             {/* 주요 멤버 목록 */}
             <p style={{ fontSize: '0.65rem', letterSpacing: '0.28em', color: 'var(--gold-mid)', textAlign: 'center', marginBottom: '18px' }}>주요 멤버 목록</p>
             {loading ? (
-              <p style={{ textAlign: 'center', padding: '32px 0', color: 'var(--text-muted)', fontSize: '14px' }}>불러오는 중...</p>
+              <p className="loading-note" style={{ textAlign: 'center', padding: '32px 0', color: 'var(--text-muted)', fontSize: '14px' }}>불러오는 중...</p>
             ) : error ? (
               <div style={{ textAlign: 'center', padding: '32px 0' }}>
                 <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '12px' }}>멤버 정보를 불러오지 못했습니다.</p>
@@ -283,7 +283,7 @@ export default function HomeV1() {
             ) : members.length === 0 ? (
               <p style={{ textAlign: 'center', padding: '32px 0', color: 'var(--text-muted)', fontSize: '14px' }}>등록된 멤버가 없습니다.</p>
             ) : (
-              <div style={{ border: '1px solid var(--border-gold)', borderRadius: '10px', overflow: 'hidden', marginBottom: '40px', background: 'var(--bg-card)' }}>
+              <div className="appear" style={{ border: '1px solid var(--border-gold)', borderRadius: '10px', overflow: 'hidden', marginBottom: '40px', background: 'var(--bg-card)' }}>
                 {roles.map((role, idx) => (
                   <div
                     key={role}
@@ -320,8 +320,8 @@ export default function HomeV1() {
               </div>
             )}
 
-            {/* 가입 조건 */}
-            {(settings.join_conditions || settings.join_method) && (
+            {/* 가입 조건 — 멤버 목록이 뜬 다음에 보여 줘야 아래로 밀리지 않는다 */}
+            {!loading && settings && (settings.join_conditions || settings.join_method) && (
               <>
                 <p style={{ fontSize: '0.65rem', letterSpacing: '0.28em', color: 'var(--gold-mid)', textAlign: 'center', marginBottom: '18px' }}>가입 조건</p>
                 <div style={{ border: '1px solid var(--border-gold)', borderRadius: '10px', overflow: 'hidden', marginBottom: '60px', background: 'var(--bg-card)' }}>

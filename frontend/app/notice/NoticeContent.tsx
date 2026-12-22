@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { noticeApi, getImageUrl } from '@/lib/api'
 import NoticeCard from '@/components/NoticeCard'
@@ -8,7 +8,7 @@ import LoadError from '@/components/LoadError'
 import { renderHtml } from '@/components/RichTextEditor'
 import AudioPlayer from '@/components/AudioPlayer'
 import CommentSection from '@/components/CommentSection'
-import { getAdminRole } from '@/lib/firebase'
+import { useIsSuperAdmin } from '@/lib/session'
 import { formatServerDate } from '@/lib/text'
 import { useLoad } from '@/lib/useLoad'
 
@@ -17,7 +17,7 @@ import { useLoad } from '@/lib/useLoad'
 function useClientId(): string | null {
   const [id, setId] = useState<string | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => { // 화면에 그려지기 전에 읽어 목록이 잠깐 비치지 않게 한다
     const getParam = () => new URLSearchParams(window.location.search).get('id')
     setId(getParam())
 
@@ -80,7 +80,7 @@ function SuperSectionHeader({ label }: { label: string }) {
 export default function NoticeContent() {
   const router = useRouter()
   const id = useClientId()
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const isSuperAdmin = useIsSuperAdmin()
 
   const list = useLoad(noticeApi.getAll)
   const notices = list.data ?? []
@@ -88,10 +88,6 @@ export default function NoticeContent() {
 
   // 읽음 처리 (super admin 전용)
   const [readIds, setReadIds] = useState<Set<number>>(new Set())
-
-  useEffect(() => {
-    setIsSuperAdmin(getAdminRole() === 'super')
-  }, [])
 
   // localStorage에서 readIds 로드
   useEffect(() => {
@@ -116,7 +112,7 @@ export default function NoticeContent() {
   }, [id])
 
   if (id) {
-    if (detail.status === 'loading') return <p className="py-8 text-center" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+    if (detail.status === 'loading') return <p className="loading-note py-8 text-center" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
     if (detail.status === 'error') return <div className="py-8 text-center"><LoadError what="공지를" onRetry={detail.retry} /></div>
 
     const notice = detail.data
@@ -132,7 +128,7 @@ export default function NoticeContent() {
     // ── 최고관리자 상세 뷰 ──
     if (isSuperAdmin) {
       return (
-        <div className="max-w-2xl space-y-6">
+        <div key="post" className="appear max-w-2xl space-y-6">
           <style>{`
             @keyframes badge-pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
           `}</style>
@@ -223,7 +219,7 @@ export default function NoticeContent() {
 
     // ── 기존 상세 뷰 ──
     return (
-      <div className="max-w-2xl space-y-6">
+      <div key="post" className="appear max-w-2xl space-y-6">
         <button
           onClick={() => router.push('/notice')}
           className="text-sm transition-colors"
@@ -278,13 +274,13 @@ export default function NoticeContent() {
         `}</style>
         <SuperSectionHeader label="공지사항" />
         {list.status === 'loading' ? (
-          <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : list.status === 'error' ? (
           <div className="text-center py-8"><LoadError what="공지를" onRetry={list.retry} /></div>
         ) : notices.length === 0 ? (
           <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>등록된 공지가 없습니다.</p>
         ) : (
-          <div className="space-y-3">
+          <div className="appear space-y-3">
             {notices.map((n) => {
               const isNew = !readIds.has(n.id)
               return (
@@ -339,13 +335,13 @@ export default function NoticeContent() {
     <div className="space-y-4">
       <SectionTitle label="공지사항" />
       {list.status === 'loading' ? (
-        <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        <p className="loading-note text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
       ) : list.status === 'error' ? (
         <div className="text-center py-8"><LoadError what="공지를" onRetry={list.retry} /></div>
       ) : notices.length === 0 ? (
         <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>등록된 공지가 없습니다.</p>
       ) : (
-        <div className="space-y-3">
+        <div className="appear space-y-3">
           {notices.map((n) => (
             <NoticeCard key={n.id} notice={n} />
           ))}

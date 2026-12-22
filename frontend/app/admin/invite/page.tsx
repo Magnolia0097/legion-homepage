@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getStoredToken, getAdminRole } from '@/lib/firebase'
+import { useIsSuperAdmin } from '@/lib/session'
 import { inviteApi } from '@/lib/api'
 import type { InviteToken, User } from '@/types'
 import AdminHeader from '@/components/AdminHeader'
@@ -76,7 +77,7 @@ function isExpired(expiresAt: string | null): boolean {
 
 export default function AdminInvitePage() {
   const router = useRouter()
-  const [isSuperAdmin, setIsSuperAdmin] = useState(false)
+  const isSuperAdmin = useIsSuperAdmin()
   const [tokens, setTokens] = useState<InviteToken[]>([])
   const [loginLogs, setLoginLogs] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
@@ -93,7 +94,6 @@ export default function AdminInvitePage() {
       router.push('/admin/login')
       return
     }
-    setIsSuperAdmin(true)
     loadData(true)
   }, [])
 
@@ -332,7 +332,7 @@ export default function AdminInvitePage() {
           1회용 링크 ({loading ? '...' : activeSingle.length}개)
         </h2>
         {loading ? (
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-sm" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : activeSingle.length === 0 ? (
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>미사용 1회용 링크가 없습니다.</p>
         ) : (
@@ -346,7 +346,7 @@ export default function AdminInvitePage() {
           기간제 링크 ({loading ? '...' : activePeriod.length}개)
         </h2>
         {loading ? (
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-sm" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : activePeriod.length === 0 ? (
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>활성화된 기간제 링크가 없습니다.</p>
         ) : (

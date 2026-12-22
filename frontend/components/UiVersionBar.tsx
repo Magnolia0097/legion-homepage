@@ -7,7 +7,7 @@ const OPTIONS = [
   { value: 'v1', label: '구버전' },
 ] as const
 
-/** 화면 맨 위 오른쪽의 신버전/구버전 선택. 어느 버전에서든 같은 자리에 있다. */
+/** 헤더 줄 오른쪽 끝의 신버전/구버전 선택. 두 헤더 위에 하나만 겹쳐 두어서, 바꿔도 제자리에 남고 손잡이만 미끄러진다. */
 export default function UiVersionBar() {
   const version = useUiVersion()
   return (

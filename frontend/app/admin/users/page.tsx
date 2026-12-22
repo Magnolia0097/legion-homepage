@@ -155,7 +155,7 @@ export default function AdminUsersPage() {
               onChange={(e) => setNewNickname(e.target.value)}
               required
               maxLength={30}
-              style={{ ...inputStyle, flex: 1 }}
+              style={{ ...inputStyle, flex: 1, minWidth: 0 }}
             />
             <button
               type="submit"
@@ -177,7 +177,7 @@ export default function AdminUsersPage() {
           등록된 일반 사용자 ({users.length}명)
         </h2>
         {loading ? (
-          <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          <p className="loading-note text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
         ) : failed ? (
           <div className="text-center py-4"><LoadError what="사용자 목록을" onRetry={loadUsers} /></div>
         ) : users.length === 0 ? (

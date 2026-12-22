@@ -36,7 +36,7 @@
 
 ## 현재 진행 상태
 
-- **최신 작업**: 신버전 인터페이스와 신·구버전 전환 토글 (2026-12-22)
+- **최신 작업**: 게임 이메일 노출, 조회 실패 시 화면 깨짐, 캐시 미작동 수정 (2026-12-22)
 - **브랜치**: master (직접 커밋 방식)
 
 ### 완료 Task
@@ -51,6 +51,7 @@
 - ✅ Task 9: cron 실행 스크립트 (`scripts/run.sh`) — 로컬 PC에서 crontab 등록 필요
 - ✅ Task 10: 집계 모듈 (`aggregators/hourly.py`) — refresh_hourly/daily_stats
 - ✅ 신버전 인터페이스 + 신·구버전 토글 — `docs/learning/11-ui-v2.md`
+- ✅ 게임 이메일 노출, 조회 실패 시 화면 깨짐, 캐시 미작동 수정 — `docs/learning/12-failure-privacy-cache.md`
 
 ### 다음 Task
 - ⏳ **Task 11~13**: Next.js 대시보드 "반응" 탭 (`frontend/`)

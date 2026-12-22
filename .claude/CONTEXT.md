@@ -57,7 +57,7 @@
 
 ## 현재 진행 상태
 
-- **최신 작업**: feat: 신버전 인터페이스와 신·구버전 전환 토글 (2026-12-22)
+- **최신 작업**: fix: 게임 이메일 노출, 조회 실패 시 화면 깨짐, 캐시 미작동 (2026-12-22)
 - **브랜치**: master (푸시하면 Cloudflare Pages와 Workers가 자동 배포)
 
 ### 완료된 Task
@@ -103,6 +103,8 @@
   - 홈·갤러리·헤더·하단 탭·푸터: 신버전 `frontend/components/v2/`, 구버전 `frontend/components/v1/`
   - 관리자 화면 "모집 간판" 스위치 (`site_settings.recruit_open`)
   - 학습 문서: `docs/learning/11-ui-v2.md`
+- ✅ 급한 문제 3가지 수정: 게임 API의 이메일 노출, 조회 실패 시 화면 깨짐, 캐시 미작동 (2026-12-22)
+  - 학습 문서: `docs/learning/12-failure-privacy-cache.md`
 
 ### 다음 Task
 - ⏳ **다음 주말**: Supabase 실 데이터 연결 (`docs/NEXT_WEEKEND.md` 참조)

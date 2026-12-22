@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { Env, Variables } from '../types'
 import { requireLoggedInUser } from '../middleware/user'
+import { publicPlayerIds } from '../lib/playerIds'
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>()
 
@@ -103,7 +104,7 @@ app.get('/', async (c) => {
   ).run()
 
   const rooms = await c.env.DB.prepare(
-    `SELECT r.id, r.host_email, r.host_name, r.max_players, r.status, r.created_at,
+    `SELECT r.id, r.host_name, r.max_players, r.status, r.created_at,
             (SELECT COUNT(*) FROM game_players WHERE room_id = r.id) as player_count
      FROM game_rooms r
      WHERE r.status IN ('waiting', 'playing')
@@ -151,6 +152,7 @@ app.get('/:roomId', async (c) => {
   const players = await c.env.DB.prepare(
     'SELECT player_id, nickname, is_ai FROM game_players WHERE room_id = ? ORDER BY joined_at'
   ).bind(roomId).all()
+  const playerList = (players.results ?? []) as { player_id: string; nickname: string; is_ai: number }[]
 
   const state: GameState = JSON.parse(room.state as string)
 
@@ -162,27 +164,34 @@ app.get('/:roomId', async (c) => {
     if (result) myEmail = result.email.toLowerCase()
   }
 
-  // 보안: 다른 플레이어의 카드는 장수만 공개
-  const publicState: Record<string, unknown> = {
+  // 보안: 이메일은 방 안에서만 통하는 번호로 바꾸고, 다른 플레이어의 카드는 장수만 공개
+  const publicId = publicPlayerIds(playerList)
+  const { lastAction } = state
+  const publicState = {
     phase: state.phase,
     turnPhase: state.turnPhase,
-    turnOrder: state.turnOrder,
+    turnOrder: state.turnOrder.map(publicId),
     currentTurnIndex: state.currentTurnIndex,
-    eliminatedPlayers: state.eliminatedPlayers,
-    lastAction: state.lastAction,
-    loser: state.loser,
+    eliminatedPlayers: state.eliminatedPlayers.map(publicId),
+    lastAction: lastAction && {
+      ...lastAction,
+      player: publicId(lastAction.player),
+      from: lastAction.from && publicId(lastAction.from),
+    },
+    loser: state.loser && publicId(state.loser),
     myHand: state.hands[myEmail] ?? [],
-    handCounts: {} as Record<string, number>,
+    handCounts: Object.fromEntries(
+      Object.entries(state.hands).map(([pid, hand]) => [publicId(pid), hand.length])
+    ),
   }
 
-  for (const [pid, hand] of Object.entries(state.hands)) {
-    (publicState.handCounts as Record<string, number>)[pid] = hand.length
-  }
-
+  // hostEmail, myEmail은 이름만 남았다. 값은 이메일이 아니라 번호다 (화면은 같은 사람인지 비교하는 데만 쓴다)
   return c.json({
-    id: room.id, hostEmail: room.host_email, hostName: room.host_name,
+    id: room.id, hostEmail: publicId(room.host_email as string), hostName: room.host_name,
     maxPlayers: room.max_players, status: room.status,
-    players: players.results ?? [], state: publicState, myEmail,
+    players: playerList.map(p => ({ ...p, player_id: publicId(p.player_id) })),
+    state: publicState,
+    myEmail: playerList.some(p => p.player_id === myEmail) ? publicId(myEmail) : '',
   })
 })
 
@@ -425,7 +434,7 @@ app.post('/:roomId/discard', requireLoggedInUser, async (c) => {
     await c.env.DB.prepare(
       `UPDATE game_rooms SET status = 'finished', state = ?, updated_at = datetime('now') WHERE id = ?`
     ).bind(JSON.stringify(state), roomId).run()
-    return c.json({ ok: true, finished: true, loser: state.loser })
+    return c.json({ ok: true, finished: true })
   }
 
   // 아직 페어가 남아있으면 계속 discard, 없으면 턴 종료

@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { Env, Variables } from '../types'
 import { requireLoggedInUser } from '../middleware/user'
+import { publicPlayerIds } from '../lib/playerIds'
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>()
 
@@ -182,6 +183,7 @@ app.get('/rooms/:roomId', async (c) => {
   const players = await c.env.DB.prepare(
     'SELECT player_id, nickname, marble_type, is_ai FROM marble_players WHERE room_id = ? ORDER BY joined_at'
   ).bind(roomId).all()
+  const playerList = (players.results ?? []) as { player_id: string; nickname: string; marble_type: string; is_ai: number }[]
 
   const state: GameState = JSON.parse(room.state as string)
 
@@ -193,10 +195,24 @@ app.get('/rooms/:roomId', async (c) => {
     if (result) myEmail = result.email.toLowerCase()
   }
 
+  // 보안: 이메일은 방 안에서만 통하는 번호로 바꾼다
+  const publicId = publicPlayerIds(playerList)
+  const { lastShot } = state
+  const publicState: GameState = {
+    ...state,
+    marbles: state.marbles.map(m => ({ ...m, id: publicId(m.id) })),
+    turnOrder: state.turnOrder.map(publicId),
+    results: state.results.map(r => ({ ...r, playerId: publicId(r.playerId) })),
+    lastShot: lastShot && { ...lastShot, playerId: publicId(lastShot.playerId) },
+  }
+
+  // hostEmail, myEmail은 이름만 남았다. 값은 이메일이 아니라 번호다 (화면은 같은 사람인지 비교하는 데만 쓴다)
   return c.json({
-    id: room.id, hostEmail: room.host_email, hostName: room.host_name,
+    id: room.id, hostEmail: publicId(room.host_email as string), hostName: room.host_name,
     maxPlayers: room.max_players, betAmount: room.bet_amount, status: room.status,
-    players: players.results ?? [], state, myEmail,
+    players: playerList.map(p => ({ ...p, player_id: publicId(p.player_id) })),
+    state: publicState,
+    myEmail: playerList.some(p => p.player_id === myEmail) ? publicId(myEmail) : '',
   })
 })
 
@@ -443,7 +459,7 @@ app.post('/rooms/:roomId/shoot', requireLoggedInUser, async (c) => {
       `UPDATE marble_rooms SET status = 'finished', state = ?, updated_at = datetime('now') WHERE id = ?`
     ).bind(JSON.stringify(state), roomId).run()
 
-    return c.json({ ok: true, finished: true, results: state.results })
+    return c.json({ ok: true, finished: true })
   }
 
   // 다음 턴
@@ -510,7 +526,7 @@ app.get('/ranking', async (c) => {
        UNION SELECT nickname FROM admin_nicknames WHERE LOWER(email) = ?`
     ).bind(row.owner, row.owner).first<{ nickname: string }>()
     results.push({
-      nickname: userRow?.nickname ?? row.owner.split('@')[0],
+      nickname: userRow?.nickname || '이름 없음', // 이메일(owner)은 일부라도 내보내지 않는다
       score: row.score,
       totalMarbles: row.total_marbles,
     })

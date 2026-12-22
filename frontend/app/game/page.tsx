@@ -41,7 +41,7 @@ interface GameState {
 
 interface RoomData {
   id: string
-  hostEmail: string
+  hostEmail: string // 이름과 달리 이메일이 아니라 방 안에서만 통하는 번호(p1, p2, …). myEmail도 같다
   hostName: string
   maxPlayers: number
   status: string

@@ -6,6 +6,7 @@ import TrendChart from '@/components/voice/TrendChart'
 import DailyIssueCard from '@/components/voice/DailyIssueCard'
 import type { PostItem } from '@/components/voice/DailyIssueCard'
 import ClassBoard from '@/components/voice/ClassBoard'
+import LoadError from '@/components/LoadError'
 import type { NowData } from '@/app/api/voice/_mock/now'
 import type { DailyData } from '@/app/api/voice/_mock/trend'
 import { supabase } from '@/lib/supabase'
@@ -22,6 +23,8 @@ export default function ReactionsPage() {
   const [todayPosts, setTodayPosts] = useState<PostItem[]>([])
   const [hasData, setHasData] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     if (!supabase) {
@@ -69,13 +72,21 @@ export default function ReactionsPage() {
           setDailyIssues(issues.slice(0, 5))
         }
 
+        // 수집 기록이 아직 없을 때 single()이 주는 오류(PGRST116)는 조회 실패가 아니다
+        setFailed(!!e2 || (!!e1 && e1.code !== 'PGRST116'))
         setTodayPosts((rawPosts ?? []) as PostItem[])
         setLoading(false)
       })
       .catch(() => {
+        setFailed(true)
         setLoading(false)
       })
-  }, [])
+  }, [attempt])
+
+  function retry() {
+    setLoading(true)
+    setAttempt((n) => n + 1)
+  }
 
   if (loading) {
     return (
@@ -92,7 +103,7 @@ export default function ReactionsPage() {
           <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--gold-light)' }}>반응</h1>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>인벤 아이온2 게시판 여론 모니터링</p>
         </div>
-        <div style={{
+        {failed ? <div className="text-center"><LoadError what="반응 데이터를" onRetry={retry} /></div> : <div style={{
           background: 'var(--bg-card)',
           border: '1px solid var(--border-dark)',
           borderRadius: '16px',
@@ -107,7 +118,7 @@ export default function ReactionsPage() {
             데이터베이스가 초기화 되었거나 아직 수집이 시작되지 않았습니다.<br />
             파이프라인 실행 후 자동으로 표시됩니다.
           </p>
-        </div>
+        </div>}
       </div>
     )
   }

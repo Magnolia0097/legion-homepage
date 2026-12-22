@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { noticeApi } from '@/lib/api'
 import { getStoredToken } from '@/lib/firebase'
 import AdminHeader from '@/components/AdminHeader'
+import LoadError from '@/components/LoadError'
 import RichTextEditor, { migrateContent } from '@/components/RichTextEditor'
 import type { Notice } from '@/types'
 
@@ -55,6 +56,7 @@ export default function AdminNoticePage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [editId, setEditId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -77,8 +79,11 @@ export default function AdminNoticePage() {
 
   async function loadNotices() {
     setLoading(true)
+    setFailed(false)
     try {
       setNotices(await noticeApi.getAll())
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -259,6 +264,8 @@ export default function AdminNoticePage() {
       <div className="space-y-3">
         {loading ? (
           <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        ) : failed ? (
+          <div className="text-center py-4"><LoadError what="공지를" onRetry={loadNotices} /></div>
         ) : notices.length === 0 ? (
           <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>등록된 공지가 없습니다.</p>
         ) : (

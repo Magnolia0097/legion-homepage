@@ -6,6 +6,7 @@ import { usersApi, type AdminAccount } from '@/lib/api'
 import type { User } from '@/types'
 import { getStoredToken, getAdminRole } from '@/lib/firebase'
 import AdminHeader from '@/components/AdminHeader'
+import LoadError from '@/components/LoadError'
 
 const inputStyle: React.CSSProperties = {
   background: 'var(--bg-base)',
@@ -35,6 +36,7 @@ export default function AdminUsersPage() {
   const [newEmail, setNewEmail] = useState('')
   const [newNickname, setNewNickname] = useState('')
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null)
   const [editingNicknames, setEditingNicknames] = useState<Record<number, string>>({})
@@ -50,8 +52,11 @@ export default function AdminUsersPage() {
 
   async function loadUsers() {
     setLoading(true)
+    setFailed(false)
     try {
       setUsers(await usersApi.getAll())
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -173,6 +178,8 @@ export default function AdminUsersPage() {
         </h2>
         {loading ? (
           <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        ) : failed ? (
+          <div className="text-center py-4"><LoadError what="사용자 목록을" onRetry={loadUsers} /></div>
         ) : users.length === 0 ? (
           <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>등록된 사용자가 없습니다.</p>
         ) : (

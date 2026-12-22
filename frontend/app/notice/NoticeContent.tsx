@@ -1,15 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { noticeApi, getImageUrl } from '@/lib/api'
 import NoticeCard from '@/components/NoticeCard'
-import type { Notice } from '@/types'
+import LoadError from '@/components/LoadError'
 import { renderHtml } from '@/components/RichTextEditor'
 import AudioPlayer from '@/components/AudioPlayer'
 import CommentSection from '@/components/CommentSection'
 import { getAdminRole } from '@/lib/firebase'
 import { formatServerDate } from '@/lib/text'
+import { useLoad } from '@/lib/useLoad'
 
 // useSearchParams() 대신 window.location.search를 직접 읽어
 // SSR 중 BAILOUT_TO_CLIENT_SIDE_RENDERING 마커가 생성되지 않도록 함
@@ -81,10 +82,9 @@ export default function NoticeContent() {
   const id = useClientId()
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
 
-  const [notices, setNotices] = useState<Notice[]>([])
-  const [notice, setNotice] = useState<Notice | null>(null)
-  const [loadingList, setLoadingList] = useState(true)
-  const [loadingDetail, setLoadingDetail] = useState(false)
+  const list = useLoad(noticeApi.getAll)
+  const notices = list.data ?? []
+  const detail = useLoad(useCallback(() => noticeApi.getOne(Number(id)), [id]), !!id)
 
   // 읽음 처리 (super admin 전용)
   const [readIds, setReadIds] = useState<Set<number>>(new Set())
@@ -101,27 +101,6 @@ export default function NoticeContent() {
     } catch { /* ignore */ }
   }, [])
 
-  useEffect(() => {
-    noticeApi.getAll()
-      .then(setNotices)
-      .catch(console.error)
-      .finally(() => setLoadingList(false))
-  }, [])
-
-  useEffect(() => {
-    if (!id) {
-      setNotice(null)
-      return
-    }
-    // id 변경 시 이전 공지 초기화 후 새로 로드
-    setNotice(null)
-    setLoadingDetail(true)
-    noticeApi.getOne(Number(id))
-      .then(setNotice)
-      .catch(console.error)
-      .finally(() => setLoadingDetail(false))
-  }, [id])
-
   // 상세 진입 시 readIds에 id 추가
   useEffect(() => {
     if (!id) return
@@ -137,8 +116,16 @@ export default function NoticeContent() {
   }, [id])
 
   if (id) {
-    // notice가 없으면 로딩 중 표시 (이전 공지가 초기화됐거나 아직 로드 중)
-    if (loadingDetail || !notice) return <p className="py-8 text-center" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+    if (detail.status === 'loading') return <p className="py-8 text-center" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+    if (detail.status === 'error') return <div className="py-8 text-center"><LoadError what="공지를" onRetry={detail.retry} /></div>
+
+    const notice = detail.data
+    if (!notice) return (
+      <div className="py-8 text-center space-y-4">
+        <p>존재하지 않는 공지입니다.</p>
+        <button type="button" className="v2-outline" onClick={() => router.push('/notice')}>목록으로</button>
+      </div>
+    )
 
     const date = formatServerDate(notice.created_at)
 
@@ -290,8 +277,10 @@ export default function NoticeContent() {
           @keyframes badge-pulse { 0%,100%{opacity:1} 50%{opacity:0.6} }
         `}</style>
         <SuperSectionHeader label="공지사항" />
-        {loadingList ? (
+        {list.status === 'loading' ? (
           <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        ) : list.status === 'error' ? (
+          <div className="text-center py-8"><LoadError what="공지를" onRetry={list.retry} /></div>
         ) : notices.length === 0 ? (
           <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>등록된 공지가 없습니다.</p>
         ) : (
@@ -349,8 +338,10 @@ export default function NoticeContent() {
   return (
     <div className="space-y-4">
       <SectionTitle label="공지사항" />
-      {loadingList ? (
+      {list.status === 'loading' ? (
         <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+      ) : list.status === 'error' ? (
+        <div className="text-center py-8"><LoadError what="공지를" onRetry={list.retry} /></div>
       ) : notices.length === 0 ? (
         <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>등록된 공지가 없습니다.</p>
       ) : (

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { commentApi } from '@/lib/api'
 import { getStoredToken, isLoggedIn, getDisplayNickname } from '@/lib/firebase'
+import LoadError from '@/components/LoadError'
 import type { Comment } from '@/types'
 
 interface Props {
@@ -26,6 +27,7 @@ export default function CommentSection({ targetType, targetId }: Props) {
   const [comments, setComments] = useState<Comment[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [posting, setPosting] = useState(false)
   const [loggedIn, setLoggedIn] = useState(false)
   const [nickname, setNickname] = useState('')
@@ -38,8 +40,11 @@ export default function CommentSection({ targetType, targetId }: Props) {
 
   async function loadComments() {
     setLoading(true)
+    setFailed(false)
     try {
       setComments(await commentApi.getAll(targetType, targetId))
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -78,6 +83,8 @@ export default function CommentSection({ targetType, targetId }: Props) {
       {/* 댓글 목록 */}
       {loading ? (
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+      ) : failed ? (
+        <LoadError what="댓글을" onRetry={loadComments} />
       ) : comments.length === 0 ? (
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>첫 번째 댓글을 남겨보세요!</p>
       ) : (

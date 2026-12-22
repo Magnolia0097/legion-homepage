@@ -1,10 +1,12 @@
 'use client'
 
-import { useEffect, useState, useRef } from 'react'
+import { useCallback, useEffect, useState, useRef } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import { galleryApi, commentApi, likeApi, getImageUrl } from '@/lib/api'
 import type { GalleryMonth, Photo } from '@/types'
 import { getAdminRole } from '@/lib/firebase'
+import { useLoad } from '@/lib/useLoad'
+import LoadError from '@/components/LoadError'
 import PhotoViewer from '@/components/PhotoViewer'
 
 function SectionTitle({ label }: { label: string }) {
@@ -228,6 +230,8 @@ function PhotoGridItem({
   )
 }
 
+const NO_PHOTOS: Photo[] = []
+
 // 구버전 갤러리
 export default function GalleryV1() {
   const searchParams = useSearchParams()
@@ -235,32 +239,16 @@ export default function GalleryV1() {
   const month = searchParams.get('month')
 
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
-  const [months, setMonths] = useState<GalleryMonth[]>([])
-  const [photos, setPhotos] = useState<Photo[]>([])
-  const [loadingMonths, setLoadingMonths] = useState(true)
-  const [loadingPhotos, setLoadingPhotos] = useState(false)
+  const monthList = useLoad(galleryApi.getMonths)
+  const months = monthList.data ?? []
+  const photoList = useLoad(useCallback(() => galleryApi.getByMonth(month ?? ''), [month]), !!month)
+  const photos = photoList.data ?? NO_PHOTOS
   const [viewerState, setViewerState] = useState<{ index: number; showComments: boolean } | null>(null)
   const [sortedPhotos, setSortedPhotos] = useState<Photo[]>([])
 
   useEffect(() => {
     setIsSuperAdmin(getAdminRole() === 'super')
   }, [])
-
-  useEffect(() => {
-    galleryApi.getMonths()
-      .then(setMonths)
-      .catch(console.error)
-      .finally(() => setLoadingMonths(false))
-  }, [])
-
-  useEffect(() => {
-    if (!month) return
-    setLoadingPhotos(true)
-    galleryApi.getByMonth(month)
-      .then(setPhotos)
-      .catch(console.error)
-      .finally(() => setLoadingPhotos(false))
-  }, [month])
 
   // sortedPhotos 유지
   useEffect(() => {
@@ -319,8 +307,10 @@ export default function GalleryV1() {
               </h1>
             </div>
           )}
-          {loadingPhotos ? (
+          {photoList.status === 'loading' ? (
             <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+          ) : photoList.status === 'error' ? (
+            <div className="text-center py-8"><LoadError what="사진을" onRetry={photoList.retry} /></div>
           ) : photos.length === 0 ? (
             <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>사진이 없습니다.</p>
           ) : (
@@ -380,8 +370,10 @@ export default function GalleryV1() {
     return (
       <div>
         <SuperSectionHeader label="갤러리" />
-        {loadingMonths ? (
+        {monthList.status === 'loading' ? (
           <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        ) : monthList.status === 'error' ? (
+          <div className="text-center py-8"><LoadError what="사진첩을" onRetry={monthList.retry} /></div>
         ) : months.length === 0 ? (
           <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>등록된 사진이 없습니다.</p>
         ) : (
@@ -502,8 +494,10 @@ export default function GalleryV1() {
   return (
     <div className="space-y-8">
       <SectionTitle label="사진첩" />
-      {loadingMonths ? (
+      {monthList.status === 'loading' ? (
         <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+      ) : monthList.status === 'error' ? (
+        <div className="text-center py-8"><LoadError what="사진첩을" onRetry={monthList.retry} /></div>
       ) : months.length === 0 ? (
         <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>등록된 사진이 없습니다.</p>
       ) : (

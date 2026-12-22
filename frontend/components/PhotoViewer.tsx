@@ -36,6 +36,7 @@ export default function PhotoViewer({
   const [input, setInput] = useState('')
   const [posting, setPosting] = useState(false)
   const [commentError, setCommentError] = useState<string | null>(null)
+  const [commentsFailed, setCommentsFailed] = useState(false)
   const [loggedIn] = useState(() => isLoggedIn())
   const [nickname] = useState(() => getDisplayNickname())
   const [fullScreen, setFullScreen] = useState(false)
@@ -63,7 +64,8 @@ export default function PhotoViewer({
     setComments([])
     setLikeCount(0)
     setLiked(false)
-    commentApi.getAll('gallery', photo.id).then(setComments).catch(console.error)
+    setCommentsFailed(false)
+    commentApi.getAll('gallery', photo.id).then(setComments).catch(() => setCommentsFailed(true))
     likeApi.get(photo.id).then(({ count, liked: l }) => { setLikeCount(count); setLiked(l) }).catch(console.error)
   }, [photo.id])
 
@@ -168,7 +170,9 @@ export default function PhotoViewer({
       {/* 댓글 목록 */}
       <div style={{ flex: 1, overflowY: 'auto', padding: '12px 18px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
         {comments.length === 0 ? (
-          <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>첫 번째 댓글을 남겨보세요!</p>
+          <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>
+            {commentsFailed ? '댓글을 불러오지 못했어요.' : '첫 번째 댓글을 남겨보세요!'}
+          </p>
         ) : (
           comments.map(comment => (
             <div key={comment.id}>

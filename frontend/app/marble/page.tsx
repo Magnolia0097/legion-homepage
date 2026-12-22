@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useRef, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { marbleApi } from '@/lib/api'
 import { isLoggedIn } from '@/lib/firebase'
+import LoadError from '@/components/LoadError'
 
 // ─── 타입 ───
 interface MarbleTypeInfo {
@@ -27,6 +28,7 @@ interface GameState {
 }
 
 interface RoomData {
+  // hostEmail, myEmail은 이름과 달리 이메일이 아니라 방 안에서만 통하는 번호다 (p1, p2, …)
   id: string; hostEmail: string; hostName: string
   maxPlayers: number; betAmount: number; status: string
   players: { player_id: string; nickname: string; marble_type: string; is_ai: number }[]
@@ -186,6 +188,7 @@ function Lobby() {
   const router = useRouter()
   const [rooms, setRooms] = useState<RoomListItem[]>([])
   const [inventory, setInventory] = useState<{ marble_type: string; count: number }[]>([])
+  const [inventoryFailed, setInventoryFailed] = useState(false)
   const [loading, setLoading] = useState(true)
   const [showCreate, setShowCreate] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -211,7 +214,8 @@ function Lobby() {
 
   async function loadInventory() {
     if (!loggedIn) return
-    try { setInventory(await marbleApi.getInventory()) } catch {}
+    setInventoryFailed(false)
+    try { setInventory(await marbleApi.getInventory()) } catch { setInventoryFailed(true) }
   }
 
   async function handleCreate() {
@@ -254,8 +258,9 @@ function Lobby() {
       {loggedIn && (
         <div className="mb-6 p-4 rounded-xl" style={{ background: 'var(--bg-card)', border: '1px solid var(--border-dark)' }}>
           <h2 className="text-sm font-semibold mb-3" style={{ color: 'var(--text-sub)' }}>내 구슬</h2>
+          {inventoryFailed && <LoadError what="구슬을" onRetry={loadInventory} />}
           <div className="flex flex-wrap gap-3">
-            {Object.values(MARBLE_TYPES).map(mt => {
+            {!inventoryFailed && Object.values(MARBLE_TYPES).map(mt => {
               const cnt = getCount(mt.id)
               if (cnt === 0 && mt.rarity !== 'common') return null
               return (

@@ -2,9 +2,11 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { adminLogsApi, type AdminLog } from '@/lib/api'
+import { adminLogsApi } from '@/lib/api'
 import { getStoredToken, getAdminRole } from '@/lib/firebase'
+import { useLoad } from '@/lib/useLoad'
 import AdminHeader from '@/components/AdminHeader'
+import LoadError from '@/components/LoadError'
 
 // ─── 표시용 설정 ───
 const ACTION_LABEL: Record<string, string> = {
@@ -39,28 +41,26 @@ function formatDate(iso: string) {
   })
 }
 
+const loadLogs = () => adminLogsApi.getAll(300)
+
 export default function AdminLogsPage() {
   const router = useRouter()
-  const [logs, setLogs] = useState<AdminLog[]>([])
-  const [loading, setLoading] = useState(true)
+  const [allowed] = useState(() => !!getStoredToken() && getAdminRole() === 'super')
+  const list = useLoad(loadLogs, allowed)
+  const logs = list.data ?? []
 
   useEffect(() => {
-    if (!getStoredToken() || getAdminRole() !== 'super') {
-      router.push('/admin/login')
-      return
-    }
-    adminLogsApi.getAll(300)
-      .then(setLogs)
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [])
+    if (!allowed) router.push('/admin/login')
+  }, [allowed, router])
 
   return (
     <div className="space-y-6 max-w-2xl mx-auto">
       <AdminHeader title="활동 로그" subtitle="최상위 관리자 전용 — 최근 300건" />
 
-      {loading ? (
+      {list.status === 'loading' ? (
         <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+      ) : list.status === 'error' ? (
+        <div className="text-center py-8"><LoadError what="활동 로그를" onRetry={list.retry} /></div>
       ) : logs.length === 0 ? (
         <p className="text-center py-8" style={{ color: 'var(--text-muted)' }}>기록된 활동이 없습니다.</p>
       ) : (

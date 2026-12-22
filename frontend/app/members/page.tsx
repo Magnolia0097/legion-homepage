@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { memberApi } from '@/lib/api'
 import { renderHtml } from '@/components/RichTextEditor'
+import LoadError from '@/components/LoadError'
+import { useLoad } from '@/lib/useLoad'
 import type { Member } from '@/types'
 
 const PLACEHOLDER_MESSAGES = [
@@ -315,15 +317,8 @@ function CommanderCard({ member }: { member: Member }) {
 }
 
 export default function MembersPage() {
-  const [members, setMembers] = useState<Member[]>([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    memberApi.getAll()
-      .then(setMembers)
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [])
+  const list = useLoad(memberApi.getAll)
+  const members = list.data ?? []
 
   const grouped = ROLE_CONFIG.map((cfg) => ({
     ...cfg,
@@ -340,15 +335,17 @@ export default function MembersPage() {
         <h1 style={{ fontSize: '1.8rem', fontWeight: 800, letterSpacing: '0.1em', color: 'var(--gold-light)', textShadow: '0 0 24px rgba(212,160,23,0.3)', margin: 0 }}>
           성심당 멤버
         </h1>
-        {!loading && (
+        {list.status === 'ok' && (
           <p style={{ color: 'var(--text-muted)', fontSize: '12px', marginTop: '6px' }}>총 {members.length}명</p>
         )}
       </div>
 
       {/* 멤버 목록 */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '40px' }}>
-        {loading ? (
+        {list.status === 'loading' ? (
           <p style={{ color: 'var(--text-muted)', textAlign: 'center', paddingTop: '40px' }}>불러오는 중…</p>
+        ) : list.status === 'error' ? (
+          <div style={{ textAlign: 'center' }}><LoadError what="멤버를" onRetry={list.retry} /></div>
         ) : members.length === 0 ? (
           <p style={{ color: 'var(--text-muted)', textAlign: 'center', paddingTop: '40px' }}>등록된 멤버가 없습니다.</p>
         ) : (

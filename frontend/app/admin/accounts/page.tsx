@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { adminAccountsApi, authApi, siteSettingsApi, ADMIN_PERMISSION_LABELS, type AdminAccount, type SiteSettings } from '@/lib/api'
 import { getStoredToken, getAdminRole, getAdminNickname, setAdminNickname } from '@/lib/firebase'
 import AdminHeader from '@/components/AdminHeader'
+import LoadError from '@/components/LoadError'
 
 const ALL_PERMISSIONS = Object.keys(ADMIN_PERMISSION_LABELS) as string[]
 
@@ -95,6 +96,7 @@ export default function AdminAccountsPage() {
   const [accounts, setAccounts] = useState<AdminAccount[]>([])
   const [newEmail, setNewEmail] = useState('')
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null)
   // 권한 편집 중인 계정: { accountId → 현재 선택된 perms[] }
@@ -125,8 +127,11 @@ export default function AdminAccountsPage() {
 
   async function loadAccounts() {
     setLoading(true)
+    setFailed(false)
     try {
       setAccounts(await adminAccountsApi.getAll())
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -478,6 +483,8 @@ export default function AdminAccountsPage() {
         <h2 className="text-base font-semibold" style={{ color: 'var(--text-main)' }}>등록된 일반 관리자</h2>
         {loading ? (
           <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        ) : failed ? (
+          <div className="text-center py-4"><LoadError what="관리자 목록을" onRetry={loadAccounts} /></div>
         ) : accounts.length === 0 ? (
           <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>등록된 일반 관리자가 없습니다.</p>
         ) : (

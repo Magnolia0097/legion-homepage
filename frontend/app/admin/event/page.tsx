@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { eventApi, getImageUrl } from '@/lib/api'
 import { getStoredToken } from '@/lib/firebase'
 import AdminHeader from '@/components/AdminHeader'
+import LoadError from '@/components/LoadError'
 import RichTextEditor, { migrateContent } from '@/components/RichTextEditor'
 import type { Event, EventPhoto } from '@/types'
 
@@ -96,8 +97,12 @@ function PhotoPanel({
   const [fileName, setFileName] = useState<string | null>(null)
 
   async function loadPhotos() {
-    const detail = await eventApi.getOne(event.id)
-    setPhotos(detail.photos)
+    try {
+      const detail = await eventApi.getOne(event.id)
+      setPhotos(detail?.photos ?? [])
+    } catch {
+      setPhotoMsg('사진을 불러오지 못했습니다.')
+    }
   }
 
   // 패널 열릴 때 최신 사진 목록 로드
@@ -302,6 +307,7 @@ export default function AdminEventPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [editId, setEditId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [expandedId, setExpandedId] = useState<number | null>(null)
@@ -338,8 +344,11 @@ export default function AdminEventPage() {
 
   async function loadEvents() {
     setLoading(true)
+    setFailed(false)
     try {
       setEvents(await eventApi.getAll())
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -744,6 +753,8 @@ export default function AdminEventPage() {
       <div className="space-y-3">
         {loading ? (
           <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+        ) : failed ? (
+          <div className="text-center py-4"><LoadError what="이벤트를" onRetry={loadEvents} /></div>
         ) : events.length === 0 ? (
           <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>등록된 이벤트가 없습니다.</p>
         ) : (

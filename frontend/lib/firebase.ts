@@ -93,6 +93,15 @@ export function initAuthListener(): void {
   })
 }
 
+/** 토큰이 만료됐으면 새로 받아 저장한다. 로그인이 풀린 상태면 null */
+export async function refreshToken(): Promise<string | null> {
+  await auth.authStateReady()
+  if (!auth.currentUser) return null
+  const token = await auth.currentUser.getIdToken()
+  localStorage.setItem('firebase_token', token)
+  return token
+}
+
 // ─── 일반 사용자 정보 (localStorage) ───
 
 export function setUserInfo(nickname: string): void {

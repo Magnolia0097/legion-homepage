@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { memberApi, memberBioApi } from '@/lib/api'
 import { getStoredToken, getAdminRole, getAdminNickname } from '@/lib/firebase'
 import AdminHeader from '@/components/AdminHeader'
+import LoadError from '@/components/LoadError'
 import RichTextEditor, { migrateContent, renderHtml } from '@/components/RichTextEditor'
 import type { Member } from '@/types'
 
@@ -57,6 +58,7 @@ export default function AdminMembersPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [editId, setEditId] = useState<number | null>(null)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
   const [isSuperAdmin, setIsSuperAdmin] = useState(false)
@@ -80,8 +82,11 @@ export default function AdminMembersPage() {
 
   async function loadMembers() {
     setLoading(true)
+    setFailed(false)
     try {
       setMembers(await memberApi.getAll())
+    } catch {
+      setFailed(true)
     } finally {
       setLoading(false)
     }
@@ -213,6 +218,8 @@ export default function AdminMembersPage() {
       {/* 멤버 목록 */}
       {loading ? (
         <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
+      ) : failed ? (
+        <div className="text-center py-4"><LoadError what="멤버를" onRetry={loadMembers} /></div>
       ) : members.length === 0 ? (
         <p className="text-center py-4" style={{ color: 'var(--text-muted)' }}>등록된 멤버가 없습니다.</p>
       ) : (

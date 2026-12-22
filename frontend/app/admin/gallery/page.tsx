@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { galleryApi } from '@/lib/api'
 import { getStoredToken, getAdminRole, getAdminNickname } from '@/lib/firebase'
 import AdminHeader from '@/components/AdminHeader'
+import LoadError from '@/components/LoadError'
 import PhotoCard from '@/components/PhotoCard'
 import type { GalleryMonth, Photo } from '@/types'
 
@@ -468,6 +469,7 @@ export default function AdminGalleryPage() {
   const [months, setMonths] = useState<GalleryMonth[]>([])
   const [selectedMonth, setSelectedMonth] = useState<string | null>(null)
   const [photos, setPhotos] = useState<Photo[]>([])
+  const [failed, setFailed] = useState<'months' | 'photos' | null>(null)
 
   useEffect(() => {
     if (!getStoredToken()) { router.push('/admin/login'); return }
@@ -477,14 +479,22 @@ export default function AdminGalleryPage() {
   }, [])
 
   async function loadMonths() {
-    const data = await galleryApi.getMonths()
-    setMonths(data)
+    setFailed(null)
+    try {
+      setMonths(await galleryApi.getMonths())
+    } catch {
+      setFailed('months')
+    }
   }
 
   async function loadPhotos(month: string) {
     setSelectedMonth(month)
-    const data = await galleryApi.getByMonth(month)
-    setPhotos(data)
+    setFailed(null)
+    try {
+      setPhotos(await galleryApi.getByMonth(month))
+    } catch {
+      setFailed('photos')
+    }
   }
 
   async function handleDelete(id: number) {
@@ -524,7 +534,9 @@ export default function AdminGalleryPage() {
       {/* 월별 사진 보기 */}
       <div className="space-y-4">
         <h2 className="text-base font-semibold" style={{ color: 'var(--text-main)' }}>월별 사진 보기</h2>
-        {months.length === 0 ? (
+        {failed === 'months' ? (
+          <LoadError what="사진첩을" onRetry={loadMonths} />
+        ) : months.length === 0 ? (
           <p style={{ color: 'var(--text-muted)' }}>등록된 사진이 없습니다.</p>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -549,7 +561,9 @@ export default function AdminGalleryPage() {
           <h3 className="font-semibold" style={{ color: 'var(--text-main)' }}>
             {formatYearMonth(selectedMonth)} 사진 ({photos.length}장)
           </h3>
-          {photos.length === 0 ? (
+          {failed === 'photos' ? (
+            <LoadError what="사진을" onRetry={() => loadPhotos(selectedMonth)} />
+          ) : photos.length === 0 ? (
             <p style={{ color: 'var(--text-muted)' }}>사진이 없습니다.</p>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">

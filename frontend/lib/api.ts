@@ -1,4 +1,5 @@
 import type { Notice, Photo, Member, GalleryMonth, Event, EventDetail, User, Comment, InviteToken } from '@/types'
+import { refreshToken } from '@/lib/firebase'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787'
 // 빌드 타임 검증: 프로덕션에서 localhost가 들어오면 즉시 에러
@@ -12,17 +13,25 @@ function getToken(): string | null {
   return localStorage.getItem('firebase_token')
 }
 
-// 브라우저/CDN 캐시를 완전히 우회하는 공개 GET 전용 fetch
-// 실패하면 예외를 던진다. 서버의 { error: … } 응답이 목록이나 글인 것처럼 화면까지 가면 페이지 전체가 죽는다.
-async function fetchNoCache(url: string): Promise<Response> {
-  const res = await fetch(url, { cache: 'no-store' })
-  if (!res.ok) throw new Error(`API 오류 ${res.status}: ${url}`)
+// 조회가 실패하면 예외를 던진다. 서버의 { error: … } 응답이 목록이나 글인 것처럼 화면까지 가면 페이지 전체가 죽는다.
+function ensureOk(res: Response): Response {
+  if (!res.ok) throw new Error(`API 오류 ${res.status}: ${res.url}`)
   return res
 }
 
+// 브라우저/CDN 캐시를 완전히 우회하는 공개 GET 전용 fetch
+async function fetchNoCache(url: string): Promise<Response> {
+  return ensureOk(await fetch(url, { cache: 'no-store' }))
+}
+
+// 글 하나 조회. 없는 글(404)은 실패가 아니라 null이다.
+async function fetchOne<T>(url: string): Promise<T | null> {
+  const res = await fetch(url, { cache: 'no-store' })
+  return res.status === 404 ? null : ensureOk(res).json()
+}
+
 async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
-  const token = getToken()
-  return fetch(url, {
+  const send = (token: string | null) => fetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -30,6 +39,14 @@ async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Re
       ...options.headers,
     },
   })
+
+  const token = getToken()
+  const res = await send(token)
+  if (res.status !== 401) return res
+
+  // 토큰은 1시간이면 만료되고, 자동 갱신은 화면이 첫 요청을 보낸 뒤에야 끝난다. 새 토큰으로 한 번만 다시 보낸다.
+  const fresh = await refreshToken().catch(() => null)
+  return fresh && fresh !== token ? send(fresh) : res
 }
 
 // 이미지 URL 조합
@@ -42,8 +59,8 @@ export const noticeApi = {
   getAll: (): Promise<Notice[]> =>
     fetchNoCache(`${API_BASE}/api/notices`).then((r) => r.json()),
 
-  getOne: (id: number): Promise<Notice> =>
-    fetchNoCache(`${API_BASE}/api/notices/${id}`).then((r) => r.json()),
+  getOne: (id: number): Promise<Notice | null> =>
+    fetchOne(`${API_BASE}/api/notices/${id}`),
 
   create: (data: Pick<Notice, 'title' | 'content' | 'author' | 'is_pinned'>): Promise<Response> =>
     fetchWithAuth(`${API_BASE}/api/notices`, {
@@ -91,7 +108,7 @@ export const galleryApi = {
     const token = getToken()
     return fetch(`${API_BASE}/api/gallery/${yearMonth}/count`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
-    }).then((r) => r.json())
+    }).then(ensureOk).then((r) => r.json())
   },
 
   upload: (formData: FormData): Promise<Response> => {
@@ -112,7 +129,7 @@ export const galleryApi = {
 
   // 역대 이달의 모델 전체 (최고관리자용)
   getAllFeatured: (): Promise<import('@/types').Photo[]> =>
-    fetchWithAuth(`${API_BASE}/api/gallery/featured/all`).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/gallery/featured/all`).then(ensureOk).then((r) => r.json()),
 
   // 갤러리 사진 업로드 (이달의 모델 포함 통합)
   uploadFull: (formData: FormData): Promise<Response> => {
@@ -128,10 +145,10 @@ export const galleryApi = {
 // ─── 갤러리 좋아요 ───
 export const likeApi = {
   get: (photoId: number): Promise<{ count: number; liked: boolean }> =>
-    fetchWithAuth(`${API_BASE}/api/gallery/${photoId}/likes`).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/gallery/${photoId}/likes`).then(ensureOk).then((r) => r.json()),
 
   toggle: (photoId: number): Promise<{ count: number; liked: boolean }> =>
-    fetchWithAuth(`${API_BASE}/api/gallery/${photoId}/likes`, { method: 'POST' }).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/gallery/${photoId}/likes`, { method: 'POST' }).then(ensureOk).then((r) => r.json()),
 }
 
 // ─── 멤버 ───
@@ -160,8 +177,8 @@ export const eventApi = {
   getAll: (): Promise<Event[]> =>
     fetchNoCache(`${API_BASE}/api/events`).then((r) => r.json()),
 
-  getOne: (id: number): Promise<EventDetail> =>
-    fetchNoCache(`${API_BASE}/api/events/${id}`).then((r) => r.json()),
+  getOne: (id: number): Promise<EventDetail | null> =>
+    fetchOne(`${API_BASE}/api/events/${id}`),
 
   create: (data: { title: string; content: string; end_date?: string | null }): Promise<Response> =>
     fetchWithAuth(`${API_BASE}/api/events`, {
@@ -178,7 +195,7 @@ export const eventApi = {
   toggleStatus: (id: number): Promise<{ status: string }> =>
     fetchWithAuth(`${API_BASE}/api/events/${id}/status`, {
       method: 'PATCH',
-    }).then((r) => r.json()),
+    }).then(ensureOk).then((r) => r.json()),
 
   delete: (id: number): Promise<Response> =>
     fetchWithAuth(`${API_BASE}/api/events/${id}`, { method: 'DELETE' }),
@@ -233,7 +250,7 @@ export const ADMIN_PERMISSION_LABELS: Record<string, string> = {
 
 export const adminAccountsApi = {
   getAll: (): Promise<AdminAccount[]> =>
-    fetchWithAuth(`${API_BASE}/api/admin-accounts`).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/admin-accounts`).then(ensureOk).then((r) => r.json()),
 
   create: (email: string): Promise<Response> =>
     fetchWithAuth(`${API_BASE}/api/admin-accounts`, {
@@ -301,13 +318,13 @@ export interface AdminLog {
 
 export const adminLogsApi = {
   getAll: (limit = 200): Promise<AdminLog[]> =>
-    fetchWithAuth(`${API_BASE}/api/admin-logs?limit=${limit}`).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/admin-logs?limit=${limit}`).then(ensureOk).then((r) => r.json()),
 }
 
 // ─── 일반 사용자 관리 (최고 관리자 전용) ───
 export const usersApi = {
   getAll: (): Promise<User[]> =>
-    fetchWithAuth(`${API_BASE}/api/users`).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/users`).then(ensureOk).then((r) => r.json()),
 
   create: (email: string, nickname: string): Promise<Response> =>
     fetchWithAuth(`${API_BASE}/api/users`, {
@@ -368,10 +385,10 @@ export const inviteApi = {
     }).then((r) => r.json()),
 
   list: (): Promise<InviteToken[]> =>
-    fetchWithAuth(`${API_BASE}/api/invite/list`).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/invite/list`).then(ensureOk).then((r) => r.json()),
 
   loginLogs: (): Promise<User[]> =>
-    fetchWithAuth(`${API_BASE}/api/invite/login-logs`).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/invite/login-logs`).then(ensureOk).then((r) => r.json()),
 
   getInfo: (token: string): Promise<{ valid: boolean; type?: 'user' | 'admin'; error?: string }> =>
     fetch(`${API_BASE}/api/invite/${token}`).then((r) => r.json()),
@@ -440,7 +457,7 @@ export const marbleApi = {
     fetchNoCache(`${API_BASE}/api/marble/types`).then((r) => r.json()),
 
   getInventory: (): Promise<any[]> =>
-    fetchWithAuth(`${API_BASE}/api/marble/inventory`, { method: 'GET' }).then((r) => r.json()),
+    fetchWithAuth(`${API_BASE}/api/marble/inventory`, { method: 'GET' }).then(ensureOk).then((r) => r.json()),
 
   getRooms: (): Promise<any[]> =>
     fetchNoCache(`${API_BASE}/api/marble/rooms`).then((r) => r.json()),

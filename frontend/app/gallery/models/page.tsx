@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { galleryApi, getImageUrl } from '@/lib/api'
 import { getAdminRole } from '@/lib/firebase'
+import { useLoad } from '@/lib/useLoad'
+import LoadError from '@/components/LoadError'
 import type { Photo } from '@/types'
 
 function formatYearMonth(ym: string) {
@@ -120,19 +122,13 @@ function FutureCard({ month }: { month: string }) {
 
 export default function ModelArchivePage() {
   const router = useRouter()
-  const [models, setModels] = useState<Photo[]>([])
-  const [loading, setLoading] = useState(true)
+  const [allowed] = useState(() => getAdminRole() === 'super')
+  const list = useLoad(galleryApi.getAllFeatured, allowed)
+  const models = list.data ?? []
 
   useEffect(() => {
-    if (getAdminRole() !== 'super') {
-      router.replace('/')
-      return
-    }
-    galleryApi.getAllFeatured()
-      .then(setModels)
-      .catch(console.error)
-      .finally(() => setLoading(false))
-  }, [router])
+    if (!allowed) router.replace('/')
+  }, [allowed, router])
 
   // 타임라인 항목 생성: 기존 모델 + 앞으로 2개월 예정
   const timelineItems: TimelineItem[] = (() => {
@@ -156,8 +152,10 @@ export default function ModelArchivePage() {
         <div style={{ fontSize: '0.6rem', letterSpacing: '0.35em', color: 'var(--gold-dark)', marginTop: '12px' }}>✦ ─────── ✦</div>
       </div>
 
-      {loading ? (
+      {list.status === 'loading' ? (
         <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '60px 0' }}>불러오는 중...</p>
+      ) : list.status === 'error' ? (
+        <div style={{ textAlign: 'center', padding: '40px 0' }}><LoadError what="이달의 모델을" onRetry={list.retry} /></div>
       ) : models.length === 0 ? (
         <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '60px 0' }}>등록된 이달의 모델이 없습니다.</p>
       ) : (

@@ -9,6 +9,7 @@ import { renderHtml } from '@/components/RichTextEditor'
 import AudioPlayer from '@/components/AudioPlayer'
 import CommentSection from '@/components/CommentSection'
 import { getAdminRole } from '@/lib/firebase'
+import { formatServerDate } from '@/lib/text'
 
 // useSearchParams() 대신 window.location.search를 직접 읽어
 // SSR 중 BAILOUT_TO_CLIENT_SIDE_RENDERING 마커가 생성되지 않도록 함
@@ -139,7 +140,7 @@ export default function NoticeContent() {
     // notice가 없으면 로딩 중 표시 (이전 공지가 초기화됐거나 아직 로드 중)
     if (loadingDetail || !notice) return <p className="py-8 text-center" style={{ color: 'var(--text-muted)' }}>불러오는 중...</p>
 
-    const date = new Date(notice.created_at).toLocaleDateString('ko-KR')
+    const date = formatServerDate(notice.created_at)
 
     // ── 최고관리자 상세 뷰 ──
     if (isSuperAdmin) {
@@ -333,7 +334,7 @@ export default function NoticeContent() {
                     👁 {n.view_count ?? 0}
                   </span>
                   <span style={{ fontSize: '0.72rem', color: 'var(--text-muted)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                    {new Date(n.created_at).toLocaleDateString('ko-KR')}
+                    {formatServerDate(n.created_at)}
                   </span>
                 </div>
               )

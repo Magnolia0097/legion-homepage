@@ -31,6 +31,65 @@ const primaryBtnStyle: React.CSSProperties = {
   fontFamily: 'inherit',
 }
 
+type ToggleKey = 'hero_enabled' | 'recruit_open'
+
+function SettingSwitch({ title, description, on, onLabel, offLabel, busy, onToggle }: {
+  title: string
+  description: React.ReactNode
+  on: boolean
+  onLabel: string
+  offLabel: string
+  busy: boolean
+  onToggle: () => void
+}) {
+  return (
+    <div className="rounded-lg p-6"
+      style={{ background: 'var(--bg-card)', border: '1px solid var(--border-gold)' }}>
+      <div className="flex items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold" style={{ color: 'var(--text-main)' }}>{title}</h2>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{description}</p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={title}
+          onClick={onToggle}
+          disabled={busy}
+          style={{
+            flexShrink: 0,
+            width: 52,
+            height: 28,
+            borderRadius: 99,
+            border: 'none',
+            cursor: busy ? 'wait' : 'pointer',
+            background: on ? 'var(--gold-mid)' : 'var(--border-dark)',
+            position: 'relative',
+            transition: 'background 0.2s',
+            opacity: busy ? 0.6 : 1,
+          }}
+        >
+          <span style={{
+            position: 'absolute',
+            top: 3,
+            left: on ? 26 : 3,
+            width: 22,
+            height: 22,
+            borderRadius: '50%',
+            background: '#fff',
+            transition: 'left 0.2s',
+            boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
+          }} />
+        </button>
+      </div>
+      <p className="mt-3 text-xs font-semibold" style={{ color: on ? 'var(--gold-mid)' : 'var(--text-muted)' }}>
+        ● {on ? onLabel : offLabel}
+      </p>
+    </div>
+  )
+}
+
 export default function AdminAccountsPage() {
   const router = useRouter()
   const [accounts, setAccounts] = useState<AdminAccount[]>([])
@@ -45,7 +104,7 @@ export default function AdminAccountsPage() {
   const [siteSettings, setSiteSettings] = useState<SiteSettings>({ join_conditions: '', join_method: '', hero_enabled: '0' })
   const [editingSettings, setEditingSettings] = useState<Partial<SiteSettings>>({})
   const [settingsSaving, setSettingsSaving] = useState(false)
-  const [heroToggling, setHeroToggling] = useState(false)
+  const [toggling, setToggling] = useState<ToggleKey | null>(null)
 
   // 닉네임 편집 상태
   const [myNickname, setMyNickname] = useState('')
@@ -137,15 +196,15 @@ export default function AdminAccountsPage() {
     }
   }
 
-  // ─── 이달의 모델 홈 노출 토글 ───
-  async function toggleHero() {
-    const next = siteSettings.hero_enabled === '1' ? '0' : '1'
-    setHeroToggling(true)
+  // ─── 켜고 끄는 설정 저장 (모집 간판, 이달의 모델 홈 노출) ───
+  async function toggleSetting(key: ToggleKey, messages: { on: string; off: string }) {
+    const next = siteSettings[key] === '1' ? '0' : '1'
+    setToggling(key)
     try {
-      const res = await siteSettingsApi.update({ hero_enabled: next })
+      const res = await siteSettingsApi.update({ [key]: next })
       if (res.ok) {
-        setSiteSettings((prev) => ({ ...prev, hero_enabled: next }))
-        setMessage({ text: next === '1' ? '이달의 모델이 홈에 공개되었습니다.' : '이달의 모델이 홈에서 숨겨졌습니다.' })
+        setSiteSettings((prev) => ({ ...prev, [key]: next }))
+        setMessage({ text: next === '1' ? messages.on : messages.off })
         setTimeout(() => setMessage(null), 3000)
       } else {
         setMessage({ text: '저장에 실패했습니다.', error: true })
@@ -153,7 +212,7 @@ export default function AdminAccountsPage() {
     } catch {
       setMessage({ text: '오류가 발생했습니다.', error: true })
     } finally {
-      setHeroToggling(false)
+      setToggling(null)
     }
   }
 
@@ -251,50 +310,33 @@ export default function AdminAccountsPage() {
         </p>
       )}
 
+      {/* ─── 모집 간판 설정 ─── */}
+      <SettingSwitch
+        title="🪧 모집 간판"
+        description={<>
+          신버전 홈 맨 위 간판에 표시됩니다. 켜면 &quot;신입 모집 중&quot;, 끄면 &quot;모집 준비 중&quot;입니다.<br />
+          간판의 작은 글씨는 아래 &quot;가입 조건&quot; 내용이 그대로 나옵니다.
+        </>}
+        on={siteSettings.recruit_open === '1'}
+        onLabel="현재 모집 중"
+        offLabel="현재 모집 준비 중"
+        busy={toggling === 'recruit_open'}
+        onToggle={() => toggleSetting('recruit_open', { on: '간판을 "신입 모집 중"으로 바꿨습니다.', off: '간판을 "모집 준비 중"으로 바꿨습니다.' })}
+      />
+
       {/* ─── 이달의 모델 홈 노출 설정 ─── */}
-      <div className="rounded-lg p-6"
-        style={{ background: 'var(--bg-card)', border: '1px solid var(--border-gold)' }}>
-        <div className="flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <h2 className="text-base font-semibold" style={{ color: 'var(--text-main)' }}>✦ 이달의 모델 홈 노출</h2>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              켜면 홈 화면 최상단에 이달의 모델 히어로 섹션이 모든 방문자에게 표시됩니다.<br />
-              꺼도 최상위 관리자는 항상 미리보기로 확인할 수 있습니다.
-            </p>
-          </div>
-          <button
-            onClick={toggleHero}
-            disabled={heroToggling}
-            style={{
-              flexShrink: 0,
-              width: 52,
-              height: 28,
-              borderRadius: 99,
-              border: 'none',
-              cursor: heroToggling ? 'wait' : 'pointer',
-              background: siteSettings.hero_enabled === '1' ? 'var(--gold-mid)' : 'var(--border-dark)',
-              position: 'relative',
-              transition: 'background 0.2s',
-              opacity: heroToggling ? 0.6 : 1,
-            }}
-          >
-            <span style={{
-              position: 'absolute',
-              top: 3,
-              left: siteSettings.hero_enabled === '1' ? 26 : 3,
-              width: 22,
-              height: 22,
-              borderRadius: '50%',
-              background: '#fff',
-              transition: 'left 0.2s',
-              boxShadow: '0 1px 4px rgba(0,0,0,0.3)',
-            }} />
-          </button>
-        </div>
-        <p className="mt-3 text-xs font-semibold" style={{ color: siteSettings.hero_enabled === '1' ? 'var(--gold-mid)' : 'var(--text-muted)' }}>
-          {siteSettings.hero_enabled === '1' ? '● 현재 공개 중' : '● 현재 숨김'}
-        </p>
-      </div>
+      <SettingSwitch
+        title="✦ 이달의 모델 홈 노출"
+        description={<>
+          켜면 구버전 홈 화면 최상단에 이달의 모델 히어로 섹션이 모든 방문자에게 표시됩니다.<br />
+          꺼도 최상위 관리자는 항상 미리보기로 확인할 수 있습니다. (신버전 홈은 이 설정과 관계없이 최신 표지를 보여 줍니다)
+        </>}
+        on={siteSettings.hero_enabled === '1'}
+        onLabel="현재 공개 중"
+        offLabel="현재 숨김"
+        busy={toggling === 'hero_enabled'}
+        onToggle={() => toggleSetting('hero_enabled', { on: '이달의 모델이 홈에 공개되었습니다.', off: '이달의 모델이 홈에서 숨겨졌습니다.' })}
+      />
 
       {/* ─── 가입 안내 설정 ─── */}
       <div className="rounded-lg p-6 space-y-4"

@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { formatServerDate } from '@/lib/text'
 import type { Notice } from '@/types'
 
 interface Props {
@@ -6,7 +7,7 @@ interface Props {
 }
 
 export default function NoticeCard({ notice }: Props) {
-  const date = new Date(notice.created_at).toLocaleDateString('ko-KR')
+  const date = formatServerDate(notice.created_at)
 
   return (
     <Link

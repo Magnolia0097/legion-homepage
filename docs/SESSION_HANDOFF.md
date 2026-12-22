@@ -36,7 +36,7 @@
 
 ## 현재 진행 상태
 
-- **최신 커밋**: Merge PR #4 — Tasks 7~10 파이프라인 완성
+- **최신 작업**: 신버전 인터페이스와 신·구버전 전환 토글 (2026-12-22)
 - **브랜치**: master (직접 커밋 방식)
 
 ### 완료 Task
@@ -50,6 +50,7 @@
 - ✅ Task 8: 파이프라인 오케스트레이터 (`scripts/run_pipeline.py`) — 40/40 통과
 - ✅ Task 9: cron 실행 스크립트 (`scripts/run.sh`) — 로컬 PC에서 crontab 등록 필요
 - ✅ Task 10: 집계 모듈 (`aggregators/hourly.py`) — refresh_hourly/daily_stats
+- ✅ 신버전 인터페이스 + 신·구버전 토글 — `docs/learning/11-ui-v2.md`
 
 ### 다음 Task
 - ⏳ **Task 11~13**: Next.js 대시보드 "반응" 탭 (`frontend/`)

@@ -13,8 +13,11 @@ function getToken(): string | null {
 }
 
 // 브라우저/CDN 캐시를 완전히 우회하는 공개 GET 전용 fetch
+// 실패하면 예외를 던진다. 서버의 { error: … } 응답이 목록이나 글인 것처럼 화면까지 가면 페이지 전체가 죽는다.
 async function fetchNoCache(url: string): Promise<Response> {
-  return fetch(url, { cache: 'no-store' })
+  const res = await fetch(url, { cache: 'no-store' })
+  if (!res.ok) throw new Error(`API 오류 ${res.status}: ${url}`)
+  return res
 }
 
 async function fetchWithAuth(url: string, options: RequestInit = {}): Promise<Response> {
@@ -342,6 +345,7 @@ export interface SiteSettings {
   join_conditions: string
   join_method: string
   hero_enabled: string
+  recruit_open?: string // 신버전 홈의 모집 간판: '1'이면 모집 중
 }
 
 export const siteSettingsApi = {

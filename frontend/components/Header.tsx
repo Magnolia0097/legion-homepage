@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import ThemeToggle from '@/components/ThemeToggle'
-import { isLoggedIn, getDisplayNickname, logout, initAuthListener } from '@/lib/firebase'
+import { isLoggedIn, getDisplayNickname, logout } from '@/lib/firebase'
 
 const navLinks = [
   { href: '/notice', label: '공지사항' },
@@ -26,9 +26,6 @@ export default function Header() {
   const [loggedIn, setLoggedIn] = useState(false)
   const [nickname, setNickname] = useState('')
   const [heroMode, setHeroMode] = useState(false)
-
-  // Firebase 토큰 자동 갱신 (1시간마다) — 앱 전체에서 한 번만 실행
-  useEffect(() => { initAuthListener() }, [])
 
   useEffect(() => {
     setLoggedIn(isLoggedIn())

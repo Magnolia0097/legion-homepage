@@ -57,8 +57,8 @@
 
 ## 현재 진행 상태
 
-- **최신 커밋**: feat: Task 11~13 — 반응 탭 대시보드 (Mock 데이터)
-- **현재 브랜치**: claude/create-folder-structure-Cd1D0 (PR 경유 → master 예정)
+- **최신 작업**: feat: 신버전 인터페이스와 신·구버전 전환 토글 (2026-12-22)
+- **브랜치**: master (푸시하면 Cloudflare Pages와 Workers가 자동 배포)
 
 ### 완료된 Task
 - ✅ Task 1: 폴더 구조 생성 (pipeline/, supabase/migrations/, docs/)
@@ -99,6 +99,10 @@
   - `docs/NEXT_WEEKEND.md` — Supabase 연결 단계별 가이드
   - `frontend/app/api/voice/README.md`
   - `frontend/README.md` 업데이트
+- ✅ 신버전 인터페이스 + 신·구버전 토글 (2026-12-22)
+  - 홈·갤러리·헤더·하단 탭·푸터: 신버전 `frontend/components/v2/`, 구버전 `frontend/components/v1/`
+  - 관리자 화면 "모집 간판" 스위치 (`site_settings.recruit_open`)
+  - 학습 문서: `docs/learning/11-ui-v2.md`
 
 ### 다음 Task
 - ⏳ **다음 주말**: Supabase 실 데이터 연결 (`docs/NEXT_WEEKEND.md` 참조)

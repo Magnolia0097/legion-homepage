@@ -4,24 +4,13 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { commentApi } from '@/lib/api'
 import { useSession } from '@/lib/session'
+import { timeAgo } from '@/lib/text'
 import LoadError from '@/components/LoadError'
 import type { Comment } from '@/types'
 
 interface Props {
   targetType: 'notice' | 'event'
   targetId: number
-}
-
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime()
-  const minutes = Math.floor(diff / 60000)
-  if (minutes < 1) return '방금 전'
-  if (minutes < 60) return `${minutes}분 전`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 24) return `${hours}시간 전`
-  const days = Math.floor(hours / 24)
-  if (days < 30) return `${days}일 전`
-  return new Date(dateStr).toLocaleDateString('ko-KR')
 }
 
 export default function CommentSection({ targetType, targetId }: Props) {

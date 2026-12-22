@@ -57,7 +57,7 @@
 
 ## 현재 진행 상태
 
-- **최신 작업**: feat: 토글을 헤더 줄로, 화면 전환의 흔들림 제거 (2026-12-22)
+- **최신 작업**: fix: 댓글 시각이 9시간 어긋나던 문제 (2026-12-23)
 - **브랜치**: master (푸시하면 Cloudflare Pages와 Workers가 자동 배포)
 
 ### 완료된 Task
@@ -108,6 +108,7 @@
 - ✅ 화면 전환의 흔들림 제거, 부드러운 전환, 뒤로 가기·새로고침 시 보던 자리 유지, 토글을 헤더 줄로 이동 (2026-12-22)
   - `frontend/components/PageMain.tsx`, `ScrollKeeper.tsx`, `frontend/lib/crossFade.ts`
   - 학습 문서: `docs/learning/13-smooth-screen.md`
+- ✅ 댓글 시각이 9시간 어긋나던 문제 수정: `frontend/lib/text.ts`의 `timeAgo` (2026-12-23)
 
 ### 다음 Task
 - ⏳ **다음 주말**: Supabase 실 데이터 연결 (`docs/NEXT_WEEKEND.md` 참조)

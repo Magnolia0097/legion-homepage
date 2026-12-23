@@ -6,7 +6,8 @@
 // localStorage에 저장된 선택을 이 속성에 옮겨 적고, CSS(app/v2.css)와 React가 모두 이 속성을 읽는다.
 
 import { useSyncExternalStore } from 'react'
-import { crossFade } from '@/lib/crossFade'
+import { flushSync } from 'react-dom'
+import { fadeInScreen } from '@/lib/fade'
 
 export type UiVersion = 'v1' | 'v2'
 
@@ -32,8 +33,7 @@ export function setUiVersion(version: UiVersion) {
   try {
     localStorage.setItem(STORAGE_KEY, version)
   } catch { /* 저장이 막힌 브라우저에서는 이번 방문에만 적용된다 */ }
-  crossFade(() => {
-    document.documentElement.dataset.ui = version
-    listeners.forEach((notify) => notify())
-  })
+  document.documentElement.dataset.ui = version
+  flushSync(() => listeners.forEach((notify) => notify()))
+  fadeInScreen()
 }

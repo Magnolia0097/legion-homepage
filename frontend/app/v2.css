@@ -65,11 +65,6 @@ html[data-ui="v2"] .ui-toggle [data-value="v2"] { color: var(--bg-header); }
   padding-right: max(var(--edge), calc(140px - max(0px, (100% - var(--row)) / 2)));
 }
 
-/* 화면 전체를 겹쳐 넘기는 동안(lib/crossFade.ts) 토글은 겹치지 않고 손잡이만 움직인다 */
-.ui-toggle { view-transition-name: ui-toggle; }
-::view-transition-old(ui-toggle) { display: none; }
-::view-transition-new(ui-toggle) { animation: none; }
-
 /* ── 2. 색과 글꼴 ─────────────────────────────────────────── */
 
 /* 제목에 쓰는 글자만 담은 Pretendard Black(13KB). 여기에 없는 글자는 Pretendard 700으로 보인다. */

@@ -260,6 +260,40 @@ body[data-hero="1"] main {
 }
 
 /*
+ * 테마를 바꿀 때는 색 변수의 값을 서서히 바꾼다(lib/fade.ts). 그러면 그 변수를 쓰는 모든 곳이 함께 바뀐다.
+ * 색이라고 알려 줘야(@property) 브라우저가 중간값을 만든다. 색 변수를 새로 만들면 아래 두 목록에 넣는다.
+ */
+@property --bg-base { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --bg-card { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --bg-header { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --gold-light { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --gold-mid { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --gold-dark { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --text-main { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --text-sub { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --text-muted { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --border-gold { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --border-dark { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --v2-line { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --v2-sign { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --v2-cta { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --v2-ink { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --v2-cta-sub { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --v2-rule { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --v2-on { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --v2-hover { syntax: '<color>'; inherits: true; initial-value: transparent; }
+html[data-fading] {
+  transition: 0.25s ease;
+  transition-property:
+    --bg-base, --bg-card, --bg-header, --gold-light, --gold-mid, --gold-dark,
+    --text-main, --text-sub, --text-muted, --border-gold, --border-dark, --v2-line,
+    --v2-sign, --v2-cta, --v2-ink, --v2-cta-sub, --v2-rule, --v2-on,
+    --v2-hover;
+}
+/* 요소마다 따로 있는 transition이 변수를 뒤늦게 뒤쫓지 않게 잠시 끈다. 해와 달 그림은 스스로 움직이므로 둔다. */
+html[data-fading] :not(svg *) { transition: none !important; }
+
+/*
  * 로그인한 사람의 이름, 최고관리자 전용 화면, 구버전 홈의 큰 사진은 첫 화면이 그려진 뒤에야 알 수 있다.
  * 바뀔 자리를 그때까지 감춰 두었다가 한 번에 보여 준다(layout.tsx의 data-member, data-wait-hero, data-ready).
  */
@@ -271,5 +305,6 @@ html[data-wait-hero]:not([data-ready]) main { opacity: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .appear, .loading-note { animation-duration: 0.01ms; }
+  html[data-fading] { transition-duration: 0.01ms; }
   a, button, input, select, textarea, main, nav.wait-login { transition-duration: 0.01ms; }
 }

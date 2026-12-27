@@ -313,7 +313,7 @@ function finish(g: Game, now: number) {
   push(g, now, { t: 'over', thief: thief.id })
 }
 
-/** 카드를 짚어 표정을 떠본다. 상대가 AI면 성격대로 반응한다. */
+/** 카드를 짚어 표정을 떠본다. 상대가 AI면 성격대로 반응한다. 사람의 표정은 지을 때 적는다(engine.ts의 'face'). */
 export function aimAt(g: Game, index: number, now: number, rng: Rng) {
   const target = player(g, g.target)
   const card = target.hand[index]
@@ -323,11 +323,11 @@ export function aimAt(g: Game, index: number, now: number, rng: Rng) {
   // 같은 카드를 다시 짚으면 같은 표정이다. 여러 번 짚어 속마음을 캐낼 수는 없다.
   const nth = g.probes.length + 1
   const face = seen?.face ?? (nth > PROBES || !target.bot
-    ? 'calm'
+    ? null
     : reaction(target.temper, { holds: target.hand.includes(THIEF), on: card === THIEF, nth }, rng))
   if (!seen) g.probes.push({ card, face })
   if (!isAuto(target)) return
-  target.face = face
+  target.face = face ?? 'calm'
   target.faceAt = now
   if (!seen && nth <= PROBES && target.bot && chance(rng, 0.25)) {
     push(g, now, { t: 'say', who: target.id, text: pickOne(rng, BOT_LINES[target.temper].watched) })
@@ -345,6 +345,7 @@ export function drawCard(g: Game, index: number, now: number, rng: Rng) {
   if (card === THIEF) target.tally.passes++
   g.held = { card, from: target.id }
   g.aim = null
+  g.probes = []
   g.step = 'peel'
   g.due = isAuto(picker) ? now + pace(g, 1100) : g.timed ? now + PEEL_LIMIT : 0
   push(g, now, { t: 'draw', by: picker.id, from: target.id, index, secret: card, see: [picker.id, target.id] })
@@ -400,6 +401,11 @@ export function report(g: Game, me: Player, who: Player, now: number, rng: Rng) 
     escapeIfEmpty(g, who, now, rng)
     escapeIfEmpty(g, me, now, rng)
   }
+  // 짚거나 들여다본 카드가 상대의 손을 떠났으면 잊는다. 남겨 두면 없는 카드를 뽑으려 하게 된다.
+  const { hand } = player(g, g.target)
+  if (g.aim !== null && !hand.includes(g.aim)) g.aim = null
+  g.probes = g.probes.filter((probe) => hand.includes(probe.card))
+  g.peeked = g.peeked.filter((card) => hand.includes(card))
   show(g, now + 5600, 'pick')
 }
 
@@ -463,6 +469,11 @@ export function playItem(g: Game, me: Player, use: ItemUse, now: number, rng: Rn
       receive(g, me, got, 'gift', now, rng)
       escapeIfEmpty(g, me, now, rng)
       escapeIfEmpty(g, other, now, rng)
+      if (other === target) {
+        // 지금 상대에게 줬으면 처음부터 다시 떠본다. 전에 본 표정을 남겨 두면 내가 준 카드가 어디에 끼워졌는지 드러난다.
+        g.aim = null
+        g.probes = []
+      }
       break
     }
     case 'cctv': {

@@ -8,7 +8,7 @@ import {
 import { pickOne, type Rng } from './temper.ts'
 import {
   THIEF,
-  type Action, type Game, type GameEvent, type GameView, type Player, type PlayerView, type ResultRow, type SeatId,
+  type Action, type Face, type Game, type GameEvent, type GameView, type Player, type PlayerView, type ResultRow, type SeatId,
 } from './types.ts'
 
 const CHAT_GAP = 900
@@ -106,8 +106,11 @@ function perform(g: Game, me: Player, action: Action, now: number, rng: Rng): st
       if (!Object.hasOwn(FACES, action.face)) return '없는 표정이에요.'
       me.face = action.face
       me.faceAt = now
-      // 내 카드를 고르던 AI는 표정을 보자마자 반응한다
-      if (g.step === 'pick' && g.target === me.id && g.aim !== null && isAuto(player(g, g.picker))) g.due = Math.min(g.due, now + 900)
+      if (g.step === 'pick' && g.target === me.id && g.aim !== null) {
+        g.probes.find((probe) => probe.card === g.aim)!.face = action.face
+        // 내 카드를 고르던 AI는 표정을 보자마자 반응한다
+        if (isAuto(player(g, g.picker))) g.due = Math.min(g.due, now + 900)
+      }
       return null
 
     case 'say':
@@ -130,7 +133,8 @@ function perform(g: Game, me: Player, action: Action, now: number, rng: Rng): st
       return null
 
     case 'arrange': {
-      if (g.step === 'pick' && g.target === me.id) return '누가 고르는 동안에는 순서를 바꿀 수 없어요.'
+      // 아이템이나 신고를 보여 준 뒤 이어서 고를 때도 마찬가지다
+      if (g.target === me.id && (g.step === 'pick' || (g.step === 'show' && g.after === 'pick'))) return '누가 고르는 동안에는 순서를 바꿀 수 없어요.'
       const same = Array.isArray(action.hand) && action.hand.length === me.hand.length
         && new Set(action.hand).size === me.hand.length
         && me.hand.every((card) => action.hand.includes(card))
@@ -194,6 +198,7 @@ export function viewFor(g: Game, seat: SeatId | null, since = 0): GameView {
     closing: g.closing, closingIn: Math.max(0, closingTurn(g) - g.turn), duel: g.duel,
     aim: spot(target, g.aim),
     probesLeft: Math.max(0, PROBES - g.probes.length),
+    faces: picking ? g.probes.flatMap(({ card, face }): [number, Face][] => (face ? [[target.hand.indexOf(card), face]] : [])) : [],
     peeked: picking ? g.peeked.map((card): [number, number] => [target.hand.indexOf(card), card]) : [],
     held: g.held && { from: g.held.from, card: picking || g.held.from === seat ? g.held.card : null },
     players: g.players.map((p): PlayerView => ({

@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { BREADS, ITEMS, TEMPERS } from '@/lib/thief/content'
-import { THIEF, type Card, type Face, type GameEvent, type GameView, type PlayerView, type SeatId } from '@/lib/thief/types'
+import { THIEF, type Card, type GameEvent, type GameView, type PlayerView, type SeatId } from '@/lib/thief/types'
 import { josa, of } from '@/lib/thief/words'
 import Actor from './Actor'
 import Animal, { furOf } from './Animal'
@@ -17,8 +17,6 @@ interface Props {
   events: GameEvent[]
   scene: StageEvent | null
   clock: () => number
-  /** 이번 턴에 카드를 짚었을 때 본 표정: 자리 → 표정 */
-  stamps: Record<number, Face>
   /** 뽑는 요청을 보내고 기다리는 카드 */
   drawing: number | null
   onAim: (index: number) => void
@@ -60,13 +58,14 @@ export default function Stage(props: Props) {
   return <Picking {...props} picker={picker} target={target} mine={picker.id === me} />
 }
 
-function Picking({ g, me, events, clock, stamps, drawing, onAim, onDraw, picker, target, mine }: Props & {
+function Picking({ g, me, events, clock, drawing, onAim, onDraw, picker, target, mine }: Props & {
   picker: PlayerView
   target: PlayerView
   mine: boolean
 }) {
   const say = (p: PlayerView) => lastSay(events, p.id)
   const peeked = new Map(g.peeked)
+  const faces = new Map(g.faces)
   const open = (i: number) => target.tray === null || target.tray.includes(i)
 
   return (
@@ -85,6 +84,7 @@ function Picking({ g, me, events, clock, stamps, drawing, onAim, onDraw, picker,
       <Fan count={target.count} className="th-deck">
         {Array.from({ length: target.count }, (_, i) => {
           const known = target.wanted === i ? THIEF : peeked.get(i)
+          const face = faces.get(i)
           const aimed = g.aim === i
           return (
             <button
@@ -101,7 +101,7 @@ function Picking({ g, me, events, clock, stamps, drawing, onAim, onDraw, picker,
               onClick={() => (aimed ? onDraw(i) : onAim(i))}
             >
               {known === undefined ? <CardBack /> : <CardFace card={known} gold={g.gold.includes(known)} />}
-              {mine && stamps[i] && <span className="th-stamp"><Animal animal={target.animal} face={stamps[i]} /></span>}
+              {face && <span className="th-stamp"><Animal animal={target.animal} face={face} /></span>}
               {!mine && aimed && <Paw fur={furOf(picker.animal)} />}
             </button>
           )

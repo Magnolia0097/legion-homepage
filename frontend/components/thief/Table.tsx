@@ -6,7 +6,7 @@ import { BREADS, FACE_BUTTONS, MODES } from '@/lib/thief/content'
 import type { RoomLink, Snapshot } from '@/lib/thief/link'
 import type { RoomAction } from '@/lib/thief/room'
 import { nextSoundMode, play, setTense, soundMode, startMusic, stopMusic, subscribeSound, unlock, type SoundMode } from '@/lib/thief/sound'
-import { THIEF, type Card, type Face, type GameEvent, type GameView, type Item, type SeatId } from '@/lib/thief/types'
+import { THIEF, type Card, type GameEvent, type GameView, type Item, type SeatId } from '@/lib/thief/types'
 import { describe, josa, of } from '@/lib/thief/words'
 import { furOf } from './Animal'
 import Bakery from './Bakery'
@@ -141,7 +141,6 @@ export default function Table({ link, snapshot, exitNote, guest, note, after, on
     return () => { document.title = title }
   }, [canAct])
 
-  const stamps = useStamps(`${room!.gameNo}-${g.turn}-${g.target}`, g)
   const overAt = g.step === 'over' ? events.findLast((event) => event.t === 'over')?.at ?? 0 : Infinity
   const revealed = usePast(overAt + REVEAL_MS, clock)
   const [skipped, setSkipped] = useState(0)
@@ -188,7 +187,7 @@ export default function Table({ link, snapshot, exitNote, guest, note, after, on
 
         <Ring g={g} me={me} events={events} clock={clock} onStage={onStageNow(g, me, scene)} onSeat={(p) => (p.id === me ? setOpen({ kind: 'talk' }) : setOpen({ kind: 'seat', who: p.id }))} />
 
-        <Stage g={g} me={me} events={events} clock={clock} stamps={stamps} drawing={drawing}
+        <Stage g={g} me={me} events={events} clock={clock} drawing={drawing}
           scene={scene && !isCinema(scene) ? (scene as StageEvent) : null}
           onAim={(index) => void send({ type: 'aim', index })}
           onDraw={(index) => void draw(index)}
@@ -314,20 +313,6 @@ function swapOf(n: number, before: Card[], after: Card[], events: GameEvent[], m
   const got = after.find((card) => !before.includes(card)) ?? matched
   const gave = before.find((card) => !after.includes(card) && card !== matched)
   return got !== null && got !== undefined && gave !== undefined ? { gave, got } : undefined
-}
-
-/** 카드를 짚었을 때 상대가 지은 표정을 카드마다 기억해 둔다 */
-function useStamps(key: string, g: GameView): Record<number, Face> {
-  const target = g.players.find((p) => p.id === g.target)!
-  const [seen, setSeen] = useState<{ key: string; at: number; left: number; faces: Record<number, Face> }>({ key: '', at: 0, left: 0, faces: {} })
-  if (seen.key !== key) {
-    setSeen({ key, at: target.faceAt, left: g.probesLeft, faces: {} })
-  } else if (g.aim !== null && target.faceAt !== seen.at) {
-    // 떠볼 기회를 다 쓴 뒤의 무표정은 단서가 아니다
-    const counts = !target.bot || seen.left > 0
-    setSeen({ key, at: target.faceAt, left: g.probesLeft, faces: counts ? { ...seen.faces, [g.aim]: target.face } : seen.faces })
-  }
-  return seen.key === key ? seen.faces : {}
 }
 
 /** 일어난 일마다 소리와 진동을 낸다 */

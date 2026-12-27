@@ -337,6 +337,8 @@ html.th-lock body { overflow: hidden; }
 .th-slot[data-up] { --lift: 13px; }
 .th-slot[data-aimed] { --lift: 13px; z-index: 40; }
 .th-slot[data-aimed][data-up] { --lift: 20px; }
+/* 내가 고르는 카드는 짚어도 앞으로 꺼내지 않는다. 옆 카드를 덮으면 옆 카드를 누르려다 짚은 카드를 뽑게 된다. */
+.th-deck .th-slot:enabled { z-index: var(--i); }
 .th-slot[data-aimed] .th-card { box-shadow: 0 0 0 3px var(--th-amber), 0 6px 14px rgba(10, 6, 24, 0.6); }
 .th-slot[data-shut] { filter: brightness(0.45); }
 .th-slot[data-drawing] { --lift: calc(var(--w) * 0.6); opacity: 0.4; }
@@ -352,10 +354,11 @@ html.th-lock body { overflow: hidden; }
 .th-paw { position: absolute; z-index: 5; top: -27%; left: 50%; width: 68%; transform: translateX(-50%) rotate(180deg); animation: th-paw 0.9s ease-in-out infinite alternate; pointer-events: none; }
 .th-deck .th-paw { top: auto; bottom: -22%; transform: translateX(-50%); }
 @keyframes th-paw { from { margin-top: -5px; } to { margin-top: 3px; } }
+/* 카드가 겹쳐 있어도 어느 카드의 표정인지 알도록, 옆 카드에 가려지지 않은 부분의 가운데에 붙인다 */
 .th-stamp {
   position: absolute;
   top: calc(var(--w) * -0.2);
-  left: 50%;
+  left: calc(var(--gap) / 2 + var(--w) * 0.06);
   width: calc(var(--w) * 0.56);
   border: 2px solid var(--th-ink);
   border-radius: 50%;

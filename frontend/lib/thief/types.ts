@@ -127,8 +127,8 @@ export interface Game {
   duel: boolean
   aim: Card | null
   aimAt: number
-  /** 이번 턴에 떠본 카드와 그때 본 표정 */
-  probes: { card: Card; face: Face }[]
+  /** 이번 턴에 떠본 카드와 그때 본 표정. 단서가 되는 표정이 (아직) 없으면 null */
+  probes: { card: Card; face: Face | null }[]
   /** 이번 턴에 돋보기로 본 카드 */
   peeked: Card[]
   itemUsed: boolean
@@ -209,6 +209,8 @@ export interface GameView {
   duel: boolean
   aim: number | null
   probesLeft: number
+  /** 내가 이번 턴에 카드를 짚어 본 표정: [자리, 표정] */
+  faces: [number, Face][]
   /** 내가 돋보기로 본 카드: [자리, 카드] */
   peeked: [number, Card][]
   held: { from: SeatId; card: Card | null } | null

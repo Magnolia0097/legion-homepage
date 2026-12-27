@@ -7,7 +7,7 @@ import { act, tick, viewFor } from './engine.ts'
 import { createRoom, joinRoom, keepAlive, roomAct, roomTick, roomView, seatOf, type Room } from './room.ts'
 import { activePlayers, closingTurn, createGame, openIndexes, player, reportBlock, shuffle, thiefHolder } from './rules.ts'
 import { pickOne, type Rng } from './temper.ts'
-import { THIEF, type Action, type Card, type Game, type Mode, type Player, type SeatId } from './types.ts'
+import { THIEF, type Action, type Card, type Face, type Game, type Mode, type Player, type SeatId } from './types.ts'
 
 const MODES: Mode[] = ['classic', 'party']
 const SIZES = [3, 4, 5, 6, 7, 8, 9, 10]
@@ -85,6 +85,11 @@ function checkCards(g: Game, kinds: Card[]) {
     if (p.bait !== null) assert.ok(p.hand.includes(p.bait))
     for (const card of p.tray ?? []) assert.ok(p.hand.includes(card))
     if (p.wanted) assert.ok(p.hand.includes(THIEF), '수배는 빵도둑을 쥔 동안만이다')
+  }
+  if (g.step !== 'pick') return
+  const { hand } = player(g, g.target)
+  for (const card of [g.aim, ...g.peeked, ...g.probes.map((probe) => probe.card)]) {
+    assert.ok(card === null || hand.includes(card), '짚거나 떠본 카드는 상대의 손에 있어야 한다')
   }
 }
 
@@ -180,6 +185,81 @@ test('정보 누출: 비밀은 당사자에게만 간다', () => {
     })
   }
   assert.ok(secrets > 0)
+})
+
+/** 사람 둘, AI 둘인 판 가운데 사람이 먼저 고르는 것들 */
+function* firstTurns(mode: Mode) {
+  for (let seed = 0; seed < 300; seed++) {
+    const rng = seeded(seed)
+    const g = newGame(4, 2, mode, rng)
+    tick(g, g.due, rng)
+    const me = player(g, g.picker)
+    if (!me.bot) yield { g, me, target: player(g, g.target), rng }
+  }
+}
+
+test('떠본 표정은 짚은 카드마다 따로 남고, 고르는 사람에게만 보인다', () => {
+  let bots = 0
+  let people = 0
+  for (const { g, me, target, rng } of firstTurns('classic')) {
+    if (target.hand.length < 4) continue
+    const aim = (index: number) => assert.equal(act(g, me.id, { type: 'aim', index }, 5000, rng), null)
+    const make = (face: Face) => assert.equal(act(g, target.id, { type: 'face', face }, 5000, rng), null)
+    const faces = () => viewFor(g, me.id).faces
+    if (target.bot) {
+      bots++
+      const seen = [2, 0, 3].map((index): [number, Face] => { aim(index); return [index, target.face] })
+      assert.deepEqual(faces(), seen)
+      aim(0)
+      assert.equal(target.face, seen[1][1], '같은 카드를 다시 짚으면 같은 표정이다')
+      aim(1)
+      assert.deepEqual(faces(), seen, '세 번을 다 쓴 뒤의 무표정은 단서가 아니다')
+    } else {
+      people++
+      make('smile')
+      aim(1)
+      assert.deepEqual(faces(), [], '짚기 전에 지은 표정은 단서가 아니다')
+      make('cry')
+      aim(3)
+      make('angry')
+      make('shock')
+      assert.deepEqual(faces(), [[1, 'cry'], [3, 'shock']])
+    }
+    for (const p of g.players) if (p !== me) assert.deepEqual(viewFor(g, p.id).faces, [])
+  }
+  assert.ok(bots > 5 && people > 5)
+})
+
+test('고르는 도중에 상대의 손이 바뀌어도 이어서 고를 수 있고, 내가 준 카드가 어디 있는지는 모른다', () => {
+  let gifts = 0
+  let gone = 0
+  for (const type of ['gift', 'report'] as const) for (const { g, me, target, rng } of firstTurns('party')) {
+    me.items = ['gift', 'peek']
+    if (type === 'report') {
+      act(g, me.id, { type: 'item', item: 'peek', index: 0 }, 5000, rng)
+      tick(g, g.due, rng)
+    }
+    act(g, me.id, { type: 'aim', index: 0 }, 8000, rng)
+    const aimed = g.aim!
+    const error = act(g, me.id, type === 'gift'
+      ? { type: 'item', item: 'gift', to: target.id, card: me.hand[0] }
+      : { type: 'report', who: target.id }, 9000, rng)
+    if (error) continue // 빵도둑을 쥔 사람은 신고할 수 없다
+    if (target.place === 0) assert.ok(act(g, target.id, { type: 'arrange', hand: [...target.hand].reverse() }, 9000, rng), '보여 주는 동안에도 순서를 바꿀 수 없다')
+    tick(g, g.due, rng)
+    if (g.step !== 'pick' || g.target !== target.id) continue // 누가 탈출했다
+    const { aim, faces, peeked, probesLeft } = viewFor(g, me.id)
+    if (type === 'gift') {
+      gifts++
+      assert.deepEqual([aim, faces, probesLeft], [null, [], 3])
+    } else if (target.hand.includes(aimed)) {
+      assert.deepEqual([aim, peeked], [0, [[0, aimed]]])
+    } else {
+      gone++
+      assert.deepEqual([aim, faces, peeked, probesLeft], [null, [], [], 3])
+    }
+  }
+  assert.ok(gifts > 20 && gone > 5)
 })
 
 test('AI는 남의 손패를 훔쳐보지 않는다', () => {

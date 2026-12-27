@@ -57,7 +57,7 @@
 
 ## 현재 진행 상태
 
-- **최신 작업**: fix: 휴대폰에서 테마를 바꿀 때 화면이 올라갔다 내려오던 문제 (2026-12-23)
+- **최신 작업**: feat: 도둑잡기를 표정으로 속이는 심리전 게임으로 새로 만듦 (2026-12-27)
 - **브랜치**: master (푸시하면 Cloudflare Pages와 Workers가 자동 배포)
 
 ### 완료된 Task
@@ -110,6 +110,11 @@
   - 학습 문서: `docs/learning/13-smooth-screen.md`
 - ✅ 댓글 시각이 9시간 어긋나던 문제 수정: `frontend/lib/text.ts`의 `timeAgo` (2026-12-23)
 - ✅ 휴대폰에서 테마를 바꿀 때 화면이 올라갔다 내려오던 문제 수정: `frontend/lib/fade.ts` (2026-12-23)
+- ✅ 도둑잡기를 표정으로 속이는 심리전 게임으로 새로 만듦 (2026-12-27)
+  - 규칙: `frontend/lib/thief/` (서버와 브라우저가 함께 쓴다, `cd frontend && npm test` 16개 통과)
+  - 서버: `workers/src/routes/game.ts` (롱 폴링), D1 `thief_results` 추가 (Worker가 스스로 만든다), `game_players`는 이제 쓰지 않음
+  - 화면: `frontend/components/thief/`
+  - 학습 문서: `docs/learning/14-thief-game.md`
 
 ### 다음 Task
 - ⏳ **다음 주말**: Supabase 실 데이터 연결 (`docs/NEXT_WEEKEND.md` 참조)

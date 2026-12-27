@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS comments (
 
 CREATE INDEX IF NOT EXISTS idx_comments_target ON comments(target_type, target_id);
 
--- 도둑잡기 게임 방 테이블
+-- 도둑잡기 게임 방 테이블. 방과 게임 전체가 state(JSON)에 들어 있다 (형식: frontend/lib/thief/room.ts의 Room)
 CREATE TABLE IF NOT EXISTS game_rooms (
   id          TEXT    PRIMARY KEY,
   host_email  TEXT    NOT NULL,
@@ -62,7 +62,25 @@ CREATE TABLE IF NOT EXISTS game_rooms (
   updated_at  TEXT    DEFAULT (datetime('now'))
 );
 
--- 게임 참가자 테이블
+-- 도둑잡기 결과 (이달의 랭킹). 사람이 둘 이상인 판만 남긴다. Worker가 처음 쓸 때 만든다.
+CREATE TABLE IF NOT EXISTS thief_results (
+  id        INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id   TEXT    NOT NULL,
+  game_no   INTEGER NOT NULL,
+  email     TEXT    NOT NULL,
+  nickname  TEXT    NOT NULL,
+  players   INTEGER NOT NULL,
+  place     INTEGER NOT NULL,
+  points    INTEGER NOT NULL,
+  is_thief  INTEGER NOT NULL DEFAULT 0,
+  caught    INTEGER NOT NULL DEFAULT 0,
+  passes    INTEGER NOT NULL DEFAULT 0,
+  played_at TEXT    NOT NULL DEFAULT (datetime('now')),
+  UNIQUE (room_id, game_no, email)
+);
+CREATE INDEX IF NOT EXISTS idx_thief_results_played ON thief_results (played_at);
+
+-- 게임 참가자 테이블 (예전 도둑잡기가 쓰던 것. 지금은 참가자도 game_rooms.state에 있어서 쓰지 않는다)
 CREATE TABLE IF NOT EXISTS game_players (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
   room_id   TEXT    NOT NULL,

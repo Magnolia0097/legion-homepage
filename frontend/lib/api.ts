@@ -1,5 +1,7 @@
 import type { Notice, Photo, Member, GalleryMonth, Event, EventDetail, User, Comment, InviteToken } from '@/types'
 import { refreshToken } from '@/lib/firebase'
+import type { RoomAction, RoomView } from '@/lib/thief/room'
+import type { Animal, Mode } from '@/lib/thief/types'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8787'
 // 빌드 타임 검증: 프로덕션에서 localhost가 들어오면 즉시 에러
@@ -403,52 +405,71 @@ export const inviteApi = {
     fetchWithAuth(`${API_BASE}/api/invite/${token}`, { method: 'DELETE' }),
 }
 
-// ─── 도둑잡기 게임 ───
-export const gameApi = {
-  getRooms: (): Promise<any[]> =>
-    fetchNoCache(`${API_BASE}/api/game`).then((r) => r.json()),
+// ─── 도둑잡기 ───
+export interface ThiefRoomItem {
+  id: string
+  host_name: string
+  max_players: number
+  status: 'waiting' | 'playing'
+  mode: Mode
+  player_count: number
+  people: number
+}
 
-  createRoom: (maxPlayers: number): Promise<{ roomId: string }> =>
+export interface ThiefRank {
+  rank: number
+  nickname: string
+  games: number
+  points: number
+  firsts: number
+  thief: number
+  caught: number
+  me: boolean
+}
+
+export interface ThiefRanking {
+  month: number
+  top: ThiefRank[]
+  mine: ThiefRank | null
+  /** 이번 달에 빵도둑이 가장 많이 된 사람 */
+  thief: ThiefRank | null
+}
+
+/** 방에 보낸 요청의 답. 할 수 없는 동작이면 error에 까닭이 들어 있고, 그때도 room은 온다. */
+export interface ThiefReply {
+  status: number
+  error: string | null
+  room: RoomView | null
+}
+
+async function thiefRoom(path: string, body: object, signal?: AbortSignal): Promise<ThiefReply> {
+  const res = await fetchWithAuth(`${API_BASE}/api/game/${path}`, { method: 'POST', body: JSON.stringify(body), signal })
+  const data: Partial<ThiefReply> | null = await res.json().catch(() => null)
+  return { status: res.status, error: data?.error ?? null, room: data?.room ?? null }
+}
+
+export const gameApi = {
+  getRooms: async (): Promise<ThiefRoomItem[]> =>
+    (await fetchNoCache(`${API_BASE}/api/game`)).json(),
+
+  getRanking: (): Promise<ThiefRanking> =>
+    fetchWithAuth(`${API_BASE}/api/game/ranking`).then(ensureOk).then((r) => r.json()),
+
+  createRoom: (mode: Mode, max: number, animal: Animal | null): Promise<{ roomId: string }> =>
     fetchWithAuth(`${API_BASE}/api/game`, {
       method: 'POST',
-      body: JSON.stringify({ maxPlayers }),
-    }).then((r) => r.json()),
+      body: JSON.stringify({ mode, max, animal }),
+    }).then(ensureOk).then((r) => r.json()),
 
-  getRoom: (roomId: string): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}`, { method: 'GET' }).then((r) => r.json()),
+  join: (roomId: string, animal: Animal | null, since: number): Promise<ThiefReply> =>
+    thiefRoom(`${roomId}/join`, { animal, since }),
 
-  joinRoom: (roomId: string): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}/join`, { method: 'POST' }).then((r) => r.json()),
+  act: (roomId: string, action: RoomAction, since: number): Promise<ThiefReply> =>
+    thiefRoom(`${roomId}/act`, { action, since }),
 
-  addAi: (roomId: string): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}/add-ai`, { method: 'POST' }).then((r) => r.json()),
-
-  removeAi: (roomId: string, aiId: string): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}/remove-ai/${aiId}`, { method: 'DELETE' }).then((r) => r.json()),
-
-  startGame: (roomId: string): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}/start`, { method: 'POST' }).then((r) => r.json()),
-
-  drawCard: (roomId: string, position: number): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}/draw`, {
-      method: 'POST',
-      body: JSON.stringify({ position }),
-    }).then((r) => r.json()),
-
-  discardPair: (roomId: string, card: number): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}/discard`, {
-      method: 'POST',
-      body: JSON.stringify({ card }),
-    }).then((r) => r.json()),
-
-  passTurn: (roomId: string): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}/pass`, { method: 'POST' }).then((r) => r.json()),
-
-  leaveRoom: (roomId: string): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}/leave`, { method: 'POST' }).then((r) => r.json()),
-
-  deleteRoom: (roomId: string): Promise<any> =>
-    fetchWithAuth(`${API_BASE}/api/game/${roomId}`, { method: 'DELETE' }).then((r) => r.json()),
+  /** v와 달라질 때까지 서버가 길어야 14초쯤 답을 붙들고 있는다 */
+  sync: (roomId: string, v: number, since: number, signal: AbortSignal): Promise<ThiefReply> =>
+    thiefRoom(`${roomId}/sync`, { v, since }, signal),
 }
 
 // ─── 구슬치기 API ───

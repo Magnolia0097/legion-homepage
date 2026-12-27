@@ -57,7 +57,7 @@
 
 ## 현재 진행 상태
 
-- **최신 작업**: feat: 도둑잡기를 표정으로 속이는 심리전 게임으로 새로 만듦 (2026-12-27)
+- **최신 작업**: feat: 여론 분류 기준을 "게임 자체에 대한 평가"로 바꿈 (2026-12-27)
 - **브랜치**: master (푸시하면 Cloudflare Pages와 Workers가 자동 배포)
 
 ### 완료된 Task
@@ -115,6 +115,11 @@
   - 서버: `workers/src/routes/game.ts` (롱 폴링), D1 `thief_results` 추가 (Worker가 스스로 만든다), `game_players`는 이제 쓰지 않음
   - 화면: `frontend/components/thief/`
   - 학습 문서: `docs/learning/14-thief-game.md`
+- ✅ 여론 분류 기준을 "게임 자체에 대한 평가"로 바꿈 (2026-12-27)
+  - 게임과 무관한 글(유저 신고·일상·다른 게임)은 중립, 담담한 문제 제기도 부정. "커뮤니티" 같은 이름은 주요 이슈에서 제외
+  - 기준 문구는 `processors/classifier.py`의 `_CRITERIA`, 버전은 `processors/labels.py`의 `CRITERIA_VERSION`
+  - 옛 글 약 11만 건을 최신 글부터 1~2주에 걸쳐 다시 매긴다 (실행당 최대 2,000건, 기존 요청 상한 그대로)
+  - 학습 문서: `docs/learning/06-llm-classification.md`
 
 ### 다음 Task
 - ⏳ **다음 주말**: Supabase 실 데이터 연결 (`docs/NEXT_WEEKEND.md` 참조)

@@ -62,6 +62,15 @@ pipeline/
 └── tests/
 ```
 
+## 분류 기준 바꾸기
+
+기준은 `src/processors/classifier.py`의 `_CRITERIA`에 있다. 지금은 "게임 자체에 대한 평가"만 긍정·부정으로 센다
+([docs/learning/06-llm-classification.md](../docs/learning/06-llm-classification.md)).
+
+1. `eval/LABELING_GUIDE.md`와 `_CRITERIA`를 같이 고친다
+2. `src/processors/labels.py`의 `CRITERIA_VERSION`을 1 올린다
+3. 배포하면 다음 실행부터 옛 기준의 글을 최신 글부터 다시 분류한다 (실행당 `GEMINI_CALLS_PER_RUN` × `LLM_BATCH_SIZE`건)
+
 ## 분류 품질 측정 워크플로
 
 모델 재구축 여부를 정하기 전 원인 진단용 (자세한 배경은 측정 가이드 참조):

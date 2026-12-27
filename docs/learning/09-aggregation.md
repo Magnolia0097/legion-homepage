@@ -22,14 +22,15 @@
 
 ### 증분 업데이트 전략
 
-전체 재계산 대신 **최근 N시간/N일만** 재계산:
+전체 재계산 대신 **최근 구간과, 이번에 분류가 바뀐 글이 속한 구간만** 재계산:
 
 ```python
-refresh_hourly_stats(hours_back=3)  # 최근 3시간만 재계산
-refresh_daily_stats(days_back=2)    # 최근 2일만 재계산
+refresh_hourly_stats(hours=touched)  # 최근 24시간 + 분류가 바뀐 글의 시간대
+refresh_daily_stats(days=touched)    # 최근 2일 + 분류가 바뀐 글의 날짜
 ```
 
-이유: 오래된 데이터는 변하지 않으므로 매번 재계산하는 건 낭비.
+이유: 대부분의 오래된 날은 변하지 않는다. 분류 기준을 바꿔 옛 글을 다시 매길 때는([06](06-llm-classification.md))
+그 글이 속한 날짜만 다시 세므로, 월별 추이도 새 기준을 따라간다.
 
 ### 클라이언트 사이드 집계
 
@@ -102,15 +103,19 @@ db.table("voice_hourly_stats").upsert(
 일별 집계에만 있는 `top_issues` — 당일 가장 많이 언급된 이슈 TOP 5:
 
 ```python
-# issue_summary 빈도 TOP 5
+# issue_summary(LLM이 붙인 짧은 이슈 이름) 빈도 TOP 5
 issue_counts = {}
 for post in posts:
-    if summary := post.get("issue_summary"):
+    summary = (post.get("issue_summary") or "").strip()
+    if summary and not is_generic_topic(summary):  # '커뮤니티'처럼 뭉뚱그린 이름은 뺀다
         issue_counts[summary] = issue_counts.get(summary, 0) + 1
 top_issues = sorted(issue_counts.items(), key=lambda x: x[1], reverse=True)[:5]
 ```
 
-출력: `[{"summary": "글라디에이터 버프 요청.", "count": 12}, ...]`
+출력: `[{"summary": "검성 밸런스", "count": 12}, ...]`
+
+`is_generic_topic()`이 없을 때는 서로 상관없는 글이 "커뮤니티"라는 이름으로 묶여 늘 1위였다.
+게임과 무관한 글에는 이제 이슈 이름이 붙지 않는다.
 
 ---
 
@@ -135,7 +140,7 @@ top_issues = sorted(issue_counts.items(), key=lambda x: x[1], reverse=True)[:5]
 
 - `classified_at IS NULL` 행 제외 — 아직 분류 안 된 글은 집계에서 빠짐
 - `spam` sentiment는 카운트에서 자동 제외됨 (sentiment_counts에 spam 키 없음)
-- KST/UTC 일관성: `voice_raw_posts.posted_at`이 `TIMESTAMPTZ`라 UTC로 저장됨. 시간대 버킷도 UTC 기준. 대시보드에서 KST로 변환 필요
+- KST/UTC 일관성: `voice_raw_posts.posted_at`은 UTC로 저장되고 시간대 버킷도 UTC다. **일별 집계의 `day`만 KST 날짜**다. 화면에서 `day`를 `new Date(day)`로 바꾸면 보는 사람의 시간대에 따라 하루가 밀릴 수 있으니 글자 그대로 쓴다
 - `hours_back` 너무 크면 Supabase 무료 티어 행 제한 초과 가능 (500만 행 한도)
 
 ---

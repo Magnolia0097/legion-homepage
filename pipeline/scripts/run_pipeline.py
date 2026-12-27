@@ -20,6 +20,7 @@ import logging
 import os
 import sys
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -94,7 +95,7 @@ def _collect(run: RunRecord, settings: Settings) -> None:
 
 
 def _classify_batch(run: RunRecord, settings: Settings) -> list[str]:
-    """2~3. batch 모드 — 미분류 글, 예전 규칙으로 분류된 글 순으로 최신 글부터 LLM 묶음 분류.
+    """2~3. batch 모드 — 미분류 글, 옛 기준으로 분류된 글 순으로 최신 글부터 LLM 묶음 분류.
 
     Returns:
         분류가 바뀐 글의 posted_at 목록 — 집계 단계에서 해당 시간대·날짜를 다시 센다.
@@ -121,6 +122,7 @@ def _classify_batch(run: RunRecord, settings: Settings) -> list[str]:
     known_topics = fetch_recent_topics() if candidates else []
     llm_available = True
     last_call: float | None = None
+    targets: Counter = Counter()  # 글의 대상(게임·유저·기타) — 게임이 아닌 글은 중립으로 저장된다
     done = 0
     while done < len(candidates):
         if time.monotonic() - started > settings.classify_time_budget:
@@ -144,10 +146,14 @@ def _classify_batch(run: RunRecord, settings: Settings) -> list[str]:
         run.failed_count += len(batch) - saved  # 응답 누락·저장 실패 → 다음 실행에서 재시도
         if saved:
             touched += [p["posted_at"] for p in batch if p["id"] in results]
+        targets.update(r.get("target") or "모름" for r in results.values())
         for result in results.values():  # 같은 실행 안에서도 topic 문자열을 맞추도록 누적
             topic = result.get("issue_summary")
             if topic and topic not in known_topics and len(known_topics) < 40:
                 known_topics.append(topic)
+
+    if targets:
+        logger.info("글의 대상 — %s", " · ".join(f"{k} {n}건" for k, n in targets.most_common()))
 
     remaining = candidates[done:]
     if not llm_available and remaining:

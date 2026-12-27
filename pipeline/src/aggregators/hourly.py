@@ -21,6 +21,7 @@ from collections.abc import Iterable
 from datetime import date, datetime, timedelta, timezone
 
 from ..db import get_supabase
+from ..processors.labels import is_generic_topic
 
 logger = logging.getLogger(__name__)
 
@@ -59,11 +60,11 @@ def _aggregate_posts(posts: list[dict]) -> dict:
 
 
 def _top_issues(posts: list[dict], limit: int = 5) -> list[dict]:
-    """issue_summary(LLM이 붙인 이슈 topic) 빈도 TOP N."""
+    """issue_summary(LLM이 붙인 이슈 topic) 빈도 TOP N. '커뮤니티' 같은 뭉뚱그린 이름은 뺀다."""
     issue_counts: dict[str, int] = {}
     for post in posts:
         summary = (post.get("issue_summary") or "").strip()
-        if summary:
+        if summary and not is_generic_topic(summary):
             issue_counts[summary] = issue_counts.get(summary, 0) + 1
     top = sorted(issue_counts.items(), key=lambda x: x[1], reverse=True)[:limit]
     return [{"summary": s, "count": c} for s, c in top]

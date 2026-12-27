@@ -20,6 +20,7 @@ from google.genai import types
 from ..config import get_settings
 from ..db import get_supabase
 from ..retry import call_with_retry
+from .labels import current_label, is_generic_topic
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,9 @@ VALID_SENTIMENTS: frozenset[str] = frozenset({"positive", "negative", "neutral"}
 VALID_CATEGORIES: list[str] = [
     "클래스밸런스", "버그오류", "콘텐츠", "이벤트과금", "커뮤니티", "기타",
 ]
+# 글의 대상. 여론은 게임에 대한 평가만 센다 — 나머지 둘은 감정이 아무리 세도 중립이다.
+TARGET_GAME = "게임"
+VALID_TARGETS: list[str] = [TARGET_GAME, "유저", "기타"]
 
 
 class LLMUnavailable(Exception):
@@ -109,20 +113,61 @@ def _model_chain() -> list[str]:
     return [m for m in chain if m not in _dead_models]
 
 
-# {{ }} 로 중괄호 이스케이프 — .format()이 title/body만 치환
-_PROMPT_TEMPLATE = """\
-당신은 Aion 2(아이온2) 한국 게임 커뮤니티 게시글을 분석하는 전문가입니다.
-제목만으로도 판단하세요 — 본문이 "(없음)"이면 제목의 어조와 단어만으로 감정을 결정합니다.
+# ── 분류 기준 (단건·묶음 프롬프트 공통) ───────────────────────────────────────
+# 예전 기준은 "글쓴이가 드러낸 감정"이었다. 그러면 먹튀 신고·유저 뒷담·퇴근 인사가 부정·긍정에 섞이고,
+# 게임 문제를 담담하게 정리한 글은 중립으로 빠진다. 지금은 "게임 자체에 대한 평가"만 센다.
+# 이 문구를 바꾸면 labels.CRITERIA_VERSION을 올리고 eval/LABELING_GUIDE.md도 같이 고칠 것.
+_CRITERIA = """\
+## target: 무엇에 대한 글인가 (가장 먼저 정하세요)
+- 게임: 아이온2 자체에 대한 글. 콘텐츠·던전·보상, 직업 밸런스·스킬, 장비·강화·재화·시세, 파티 구성·매칭,
+  버그·서버, 패치·업데이트, 운영·개발진·간담회, 과금·이벤트, 작업장·오토 방치, 득템·클리어 같은 플레이 결과,
+  게임을 접거나 쉬겠다는 이야기
+- 유저: 게임이 아니라 사람에 대한 글. 특정 유저·파티원·길드 험담이나 신고(먹튀, 비매너), 유저끼리 다투거나 조롱하는 글,
+  게시판 분위기·도배·딱지·정지 이야기, 스트리머 개인 이야기
+- 기타: 아이온2와 상관없거나 무엇에 대한 글인지 알 수 없는 글. 일상·음식·인사, 다른 게임, PC·주변기기,
+  대상을 알 수 없는 욕설·감탄
+- 다른 게임과 비교해 아이온2를 비판하거나 칭찬하는 글은 "게임"
+- 사람 이야기라도 원인이 게임에 있으면(직업 성능 때문에 파티에서 거절, 작업장 방치) "게임"
+- board가 직업명이면 대개 그 직업에 대한 "게임" 글
 
-## 감정 분류 기준 (엄격히 적용)
-- negative: 불만·비판·항의·탓·욕설·포기·환불·버그 신고·하향/너프 요구·게임사 비판
-  예) "왜이러냐", "개같다", "망했다", "때문임", "탓이다", "ㅡㅡ", "최악", "접겠다", "환불", "짜증", "사기임", "답없다", "나락"
-- positive: 칭찬·기쁨·성공·공략 공유·감사·상향 환영·이벤트 긍정
-  예) "좋다", "최고", "드디어", "성공", "졸업", "완료", "감사", "추천"
-- neutral: 질문·정보 요청·단순 공지·중립적 관찰 (불만/칭찬 없이 사실만 서술)
+## sentiment: 게임에 대한 평가 (말투가 아니라 내용으로 판단하세요)
+- target이 "유저"나 "기타"면 감정이 아무리 강해도 neutral
+- negative: 게임의 문제를 말하는 글. 불만·비판·실망, 버그·오류, 밸런스 문제, 운영·패치 비판,
+  너프·상향·삭제·수정 요구, 접겠다는 말
+  - 담담하거나 정중한 말투, 문제점 정리·건의 형식이어도 문제를 지적하면 negative
+  - 질문 형식이어도 불만·비꼼이 담기면 negative (예: "이걸 패치라고 한 거임?")
+  - 반어적 칭찬도 negative (예: "레전드 갓패치", "역시 게임 잘 만드네 ㅋㅋ")
+- positive: 게임에 대한 칭찬·재미·만족·기대, 득템·클리어·강화 성공의 기쁨, 패치·업데이트 환영, 공략·팁 나눔
+- neutral: 문제 제기도 칭찬도 아닌 글. 스펙·세팅·스킬 질문, 시세·일정 공유, 단순 관찰·근황
+
+## 판단 예시 (title → target, sentiment)
+- "거래 먹튀 유저 신고합니다" → 유저, neutral
+- "어제 공팟에서 이상한 사람 만났네" → 유저, neutral
+- "내 게시판 딱지 언제 바뀌었지" → 기타, neutral
+- "퇴근하고 치킨 먹는다 ㅋㅋ" → 기타, neutral
+- "옆집 신작 영상 재밌어 보이네" → 기타, neutral
+- "옆집은 소통이라도 하는데 우린 뭐냐" → 게임, negative
+- "남툴 문제점 한번 정리해 봤습니다" → 게임, negative
+- "살성 은신 판정 개선 건의" → 게임, negative
+- "드디어 무기 강화 성공" → 게임, positive
+- "마도성 초반 스킬 뭐 찍나요" → 게임, neutral
+
+## 자주 나오는 은어
+남툴=게임이 보여 주는 전투력(예상 딜) 수치, 남준=개발 총괄, 직변권·클체=직업 변경권, 폿·서폿=치유성·호법성,
+깔개=성능이 가장 낮은 직업, 배럭=부캐 여러 개 돌리기, 방독면=아웃랜드 콘텐츠의 아이템, 작업장·응우옌=재화를 파는 봇 집단,
+스머=스트리머, 옆집=다른 게임(주로 로스트아크)"""
+
+
+# {{ }} 로 중괄호 이스케이프 — .format()이 criteria/title/body만 치환
+_PROMPT_TEMPLATE = """\
+당신은 아이온2(AION 2) 유저 커뮤니티 글에서 "게임에 대한 여론"을 집계하는 분석가입니다.
+본문이 "(없음)"이면 제목만으로 판단하세요.
+
+{criteria}
 
 ## 출력 형식 (JSON만, 다른 텍스트 없이)
 {{
+  "target": "게임" | "유저" | "기타",
   "sentiment": "positive" | "negative" | "neutral",
   "categories": ["카테고리1"],
   "issue_summary": "한국어 1~2문장 요약",
@@ -131,35 +176,40 @@ _PROMPT_TEMPLATE = """\
 
 카테고리 목록 (최대 3개): 클래스밸런스, 버그오류, 콘텐츠, 이벤트과금, 커뮤니티, 기타
 
---- 예시 1 (negative - 탓/비난) ---
+--- 예시 1 (negative - 게임사 비판) ---
 제목: 이게다 운영진때문임 진짜
 본문: (없음)
-결과: {{"sentiment": "negative", "categories": ["커뮤니티"], "issue_summary": "운영진 탓으로 게임 문제를 돌리는 불만 글.", "keywords": ["운영진", "비난"]}}
+결과: {{"target": "게임", "sentiment": "negative", "categories": ["커뮤니티"], "issue_summary": "운영진 탓으로 게임 문제를 돌리는 불만 글.", "keywords": ["운영진", "비난"]}}
 
---- 예시 2 (negative - 포기/접속) ---
+--- 예시 2 (negative - 게임 이탈) ---
 제목: 싀벌꺼 접을란다
 본문: (없음)
-결과: {{"sentiment": "negative", "categories": ["기타"], "issue_summary": "게임에 대한 극도의 불만으로 게임 포기 선언.", "keywords": ["포기", "불만"]}}
+결과: {{"target": "게임", "sentiment": "negative", "categories": ["기타"], "issue_summary": "게임에 대한 극도의 불만으로 게임 포기 선언.", "keywords": ["포기", "불만"]}}
 
 --- 예시 3 (negative - 버그 비판) ---
 제목: 마도성 스킬 쿨다운 버그 아직도 안 고쳐짐 언제 고쳐요
 본문: 어제 패치 이후로 쿨다운이 표시랑 달라요
-결과: {{"sentiment": "negative", "categories": ["버그오류", "클래스밸런스"], "issue_summary": "마도성 스킬 쿨다운 버그가 패치 후에도 지속되어 불만 제기.", "keywords": ["마도성", "쿨다운", "버그", "패치"]}}
+결과: {{"target": "게임", "sentiment": "negative", "categories": ["버그오류", "클래스밸런스"], "issue_summary": "마도성 스킬 쿨다운 버그가 패치 후에도 지속되어 불만 제기.", "keywords": ["마도성", "쿨다운", "버그", "패치"]}}
 
---- 예시 4 (positive - 성공/공유) ---
+--- 예시 4 (positive - 성공) ---
 제목: 아르카나 완료 ㅠㅠ 드디어 졸업합니다
 본문: (없음)
-결과: {{"sentiment": "positive", "categories": ["콘텐츠"], "issue_summary": "아르카나 콘텐츠 완료에 대한 성취감 표현.", "keywords": ["아르카나", "졸업", "완료"]}}
+결과: {{"target": "게임", "sentiment": "positive", "categories": ["콘텐츠"], "issue_summary": "아르카나 콘텐츠 완료에 대한 성취감 표현.", "keywords": ["아르카나", "졸업", "완료"]}}
 
 --- 예시 5 (positive - 공략 공유) ---
 제목: 호법성 초보용 스킬 트리 추천해드립니다
 본문: 저도 처음엔 어려웠는데 이렇게 찍으니 훨씬 편해요
-결과: {{"sentiment": "positive", "categories": ["콘텐츠", "커뮤니티"], "issue_summary": "호법성 스킬 트리 공략 정보 공유.", "keywords": ["호법성", "스킬트리", "초보"]}}
+결과: {{"target": "게임", "sentiment": "positive", "categories": ["콘텐츠", "커뮤니티"], "issue_summary": "호법성 스킬 트리 공략 정보 공유.", "keywords": ["호법성", "스킬트리", "초보"]}}
 
 --- 예시 6 (neutral - 질문) ---
 제목: pvp 명중셋 회피셋 치명타 몇 나오시나요?
 본문: (없음)
-결과: {{"sentiment": "neutral", "categories": ["콘텐츠"], "issue_summary": "PVP 장비 세팅 치명타 수치 문의.", "keywords": ["pvp", "명중", "회피", "치명타"]}}
+결과: {{"target": "게임", "sentiment": "neutral", "categories": ["콘텐츠"], "issue_summary": "PVP 장비 세팅 치명타 수치 문의.", "keywords": ["pvp", "명중", "회피", "치명타"]}}
+
+--- 예시 7 (neutral - 게임이 아니라 사람 이야기) ---
+제목: 어제 공팟에서 이상한 사람 만났네
+본문: (없음)
+결과: {{"target": "유저", "sentiment": "neutral", "categories": ["커뮤니티"], "issue_summary": "파티에서 만난 유저에 대한 이야기.", "keywords": ["파티"]}}
 
 --- 분석 대상 ---
 제목: {title}
@@ -227,6 +277,17 @@ def _log_fallback(post: dict, fallback_type: str, raw_value: str, model: str) ->
         logger.warning("폴백 로그 저장 실패 (type=%s): %s", fallback_type, exc)
 
 
+def _apply_target(target: object, sentiment: str, topic: str | None) -> tuple[str, str | None]:
+    """대상이 게임이 아닌 글은 중립으로 바꾸고 이슈에서 뺀다.
+
+    프롬프트에도 같은 규칙이 있지만, 욕설이 섞인 글은 모델이 규칙을 잊고 부정으로 답하곤 한다.
+    target이 없거나 모르는 값이면 게임 글로 보고 모델의 답을 그대로 둔다.
+    """
+    if target in VALID_TARGETS and target != TARGET_GAME:
+        return "neutral", None
+    return sentiment, topic
+
+
 def classify_post(post: dict) -> dict | None:
     """게시글 하나를 Gemini로 분류.
 
@@ -235,7 +296,7 @@ def classify_post(post: dict) -> dict | None:
     """
     title = (post.get("title") or "").strip()
     body = (post.get("body") or "").strip() or "(없음)"
-    prompt = _PROMPT_TEMPLATE.format(title=title, body=body)
+    prompt = _PROMPT_TEMPLATE.format(criteria=_CRITERIA, title=title, body=body)
 
     chain = _model_chain()
     if not chain:
@@ -293,6 +354,7 @@ def classify_post(post: dict) -> dict | None:
             llm_stats.fallbacks["category_filtered"] += 1
 
         issue_summary = (result.get("issue_summary") or "").strip() or None
+        sentiment, issue_summary = _apply_target(result.get("target"), sentiment, issue_summary)
         keywords = [str(k) for k in (result.get("keywords") or [])][:5]
 
         return {
@@ -314,25 +376,21 @@ def classify_post(post: dict) -> dict | None:
 # '오늘의 주요 이슈 TOP 5'가 같은 문자열 빈도로 묶기 때문 (예전엔 제목이 그대로 들어가 전부 1회였다).
 
 _BATCH_PROMPT = """\
-당신은 아이왘2(AION 2) 한국 게임 커뮤니티(인벤 아이왘2 게시판) 게시글을 분류하는 분석가입니다.
+당신은 아이온2(AION 2) 유저 커뮤니티(인벤 아이온2 게시판) 글에서 "게임에 대한 여론"을 집계하는 분석가입니다.
 아래 JSON 배열의 각 게시글(제목만 있음)을 읽고, 모든 항목에 대해 결과를 하나씩 반환하세요.
 입력 필드: id, board(게시판: 자유 또는 직업명), tag(인벤 말머리: 일반/잡담/질문 등, 없을 수 있음), title(제목)
 
-## sentiment (글쓴이의 감정·태도)
-- negative: 불만, 비판, 항의, 조롱, 욕설, 분노, 실망, 포기·접음 선언, 너프·하향 요구, 운영진·개발사 비난,
-  버그·오류 불만, 다른 유저 비난
-  - 질문 형식이어도 불만·비꼼이 담기면 negative (예: "이걸 패치라고 한 거임?", "뭐가 좋다고 헤헤거림??")
-  - 반어적 칭찬은 negative (예: "레전드 갓패치", "역시 게임 잘 만드네 ㅋㅋ")
-- positive: 칭찬, 기쁨, 만족, 감사, 성공·클리어·득템 자랑, 기대감, 공략·팁 공유, 업데이트 환영
-- neutral: 순수 질문, 정보 요청, 단순 정보·소식 전달, 감정이 드러나지 않는 잡담·관찰
+{criteria}
 
 ## categories (최대 2개): 클래스밸런스, 버그오류, 콘텐츠, 이벤트과금, 커뮤니티, 기타
 
-## topic: 이 글의 이슈를 "대상 + 쟁점" 형식의 짧은 명사구(2~3단어, 12자 이내)로 일반화
-  - 구체적 수치·상황·닉네임·욕설은 빼고, 여러 글이 공유할 수 있게 넓게 묶으세요
-  - 예: "정령성 밸런스", "성역 난이도", "비탄 보상", "패치 불만", "게임 이탈", "파티 매칭", "강화 확률",
-    "서버 오류", "운영 불만", "PVP 밸런스", "직업 선택", "아이템 자랑"
-  - 같은 이슈의 글에는 반드시 똑같은 topic 문자열을 쓰세요
+## topic: 게임 이슈 이름 (target이 "게임"일 때만)
+  - 무엇이 문제이거나 화제인지 드러나는 "대상 + 쟁점" 형식의 짧은 명사구 (2~3단어, 12자 이내)
+  - 예: "정령성 밸런스", "성역 난이도", "비탄 보상", "강화 확률", "서버 오류", "작업장 방치", "파티 구인난",
+    "PVP 밸런스", "직업 변경권", "운영 소통", "패치 방향", "게임 이탈"
+  - 구체적 수치·닉네임·욕설은 빼고, 같은 이슈의 글에는 반드시 똑같은 topic 문자열을 쓰세요
+  - target이 "유저"·"기타"이거나, 개인 스펙·세팅·스킬 질문처럼 이슈라 할 것이 없으면 빈 문자열 ""
+  - "커뮤니티", "유저 성향", "콘텐츠", "기타 질문"처럼 무슨 일인지 알 수 없는 이름은 쓰지 마세요
 {known_topics}
 ## keywords: 핵심 명사 최대 4개 (직업명, 콘텐츠명, 스킬·시스템명)
 
@@ -342,18 +400,21 @@ _BATCH_PROMPT = """\
 {items}
 """
 
+# target을 sentiment보다 앞에 둔다 — 모델이 "무엇에 대한 글인가"를 먼저 정한 뒤 평가를 고르게.
 _BATCH_SCHEMA = {
     "type": "ARRAY",
     "items": {
         "type": "OBJECT",
         "properties": {
             "id": {"type": "INTEGER"},
+            "target": {"type": "STRING", "enum": VALID_TARGETS},
             "sentiment": {"type": "STRING", "enum": sorted(VALID_SENTIMENTS)},
             "categories": {"type": "ARRAY", "items": {"type": "STRING", "enum": VALID_CATEGORIES}},
             "topic": {"type": "STRING"},
             "keywords": {"type": "ARRAY", "items": {"type": "STRING"}},
         },
-        "required": ["id", "sentiment", "categories", "topic", "keywords"],
+        "required": ["id", "target", "sentiment", "categories", "topic", "keywords"],
+        "propertyOrdering": ["id", "target", "sentiment", "categories", "topic", "keywords"],
     },
 }
 
@@ -374,7 +435,9 @@ def build_batch_prompt(posts: list[dict], known_topics: list[str] | None = None)
     hint = ""
     if known_topics:
         hint = "  - 아래 기존 topic 중 맞는 것이 있으면 그대로 재사용: " + " / ".join(known_topics) + "\n"
-    return _BATCH_PROMPT.format(known_topics=hint, items=json.dumps(items, ensure_ascii=False))
+    return _BATCH_PROMPT.format(
+        criteria=_CRITERIA, known_topics=hint, items=json.dumps(items, ensure_ascii=False),
+    )
 
 
 def _generate_batch(client: genai.Client, model: str, prompt: str) -> str:
@@ -406,12 +469,13 @@ def _generate_batch(client: genai.Client, model: str, prompt: str) -> str:
 
 def _clean_batch_item(item: dict, post: dict, model: str) -> dict:
     """LLM 출력 1건 검증·정리 (classify_post와 같은 폴백 기록 규칙)."""
+    label = current_label(model)
     title = (post.get("title") or "").strip()
     sentiment = item.get("sentiment")
     if sentiment not in VALID_SENTIMENTS:
         logger.warning("유효하지 않은 sentiment %r → neutral 폴백 (title=%r, model=%s)",
                        sentiment, title[:30], model)
-        _log_fallback(post, "invalid_sentiment", str(sentiment), model)
+        _log_fallback(post, "invalid_sentiment", str(sentiment), label)
         llm_stats.fallbacks["invalid_sentiment"] += 1
         sentiment = "neutral"
 
@@ -419,17 +483,22 @@ def _clean_batch_item(item: dict, post: dict, model: str) -> dict:
     categories = [c for c in raw_cats if c in VALID_CATEGORIES][:3] or ["기타"]
     dropped = [c for c in raw_cats if c not in VALID_CATEGORIES]
     if dropped:
-        _log_fallback(post, "category_filtered", json.dumps(dropped, ensure_ascii=False), model)
+        _log_fallback(post, "category_filtered", json.dumps(dropped, ensure_ascii=False), label)
         llm_stats.fallbacks["category_filtered"] += 1
 
     topic = " ".join(str(item.get("topic") or "").split())[:_TOPIC_MAX_LEN] or None
+    if topic and is_generic_topic(topic):
+        topic = None
+    target = item.get("target")
+    sentiment, topic = _apply_target(target, sentiment, topic)
     keywords = [str(k).strip() for k in (item.get("keywords") or []) if str(k).strip()][:5]
     return {
+        "target": target,  # DB에는 저장하지 않는다 — 실행 로그에서 비율을 보기 위한 값
         "sentiment": sentiment,
         "categories": categories,
         "issue_summary": topic,
         "keywords": keywords,
-        "model": model,
+        "model": label,
     }
 
 

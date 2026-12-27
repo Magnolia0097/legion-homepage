@@ -6,6 +6,7 @@ from functools import lru_cache
 from supabase import Client, create_client
 
 from .config import get_settings
+from .processors.labels import current_label, is_generic_topic, outdated_labels
 
 logger = logging.getLogger(__name__)
 
@@ -32,10 +33,6 @@ QUEUE_COLUMNS = (
     "id, source, external_id, posted_at, classified_at, title, body, category_tag, board_name"
 )
 _PAGE = 1000  # PostgREST 기본 max_rows
-
-# 예전 규칙(키워드·물음표·옛 스팸 규칙)으로 분류된 글 — LLM 재분류 대상.
-# classified_by_model이 NULL인 분류 완료 글은 002 마이그레이션 이전 분류이거나 옛 스팸 마킹이다.
-RULE_BASED_MODELS = ("local-keyword", "question-filter", "question-filter-v2")
 
 
 def _paged(build, limit: int) -> list[dict]:
@@ -76,22 +73,23 @@ def fetch_unclassified(limit: int = 50, columns: str = "id, title, body") -> lis
 
 
 def fetch_upgrade_candidates(limit: int, columns: str = QUEUE_COLUMNS) -> list[dict]:
-    """예전 규칙으로 분류된 글(LLM 재분류 대상)을 최신 순으로 반환.
+    """지금 기준이 아닌 라벨이 붙은 글(LLM 재분류 대상)을 최신 순으로 반환.
 
-    Gemini 키가 막혀 있던 동안(최소 7월~) 쌓인 키워드·물음표 규칙 라벨과, '제목 15자 미만'
-    규칙으로 잘못 붙은 spam 라벨을 남는 LLM 예산으로 점진적으로 다시 매긴다.
+    키워드·물음표 규칙 라벨과 옛 기준(labels.CRITERIA_VERSION 이전)의 LLM 라벨을, 새 글을 분류하고
+    남는 LLM 예산으로 점진적으로 다시 매긴다. classified_by_model이 NULL인 분류 완료 글은
+    002 마이그레이션 이전 분류이거나 옛 스팸 마킹이라 역시 대상이다.
     """
     if limit <= 0:
         return []
     db = get_supabase(use_service_role=True)
-    models = ",".join(RULE_BASED_MODELS)
+    labels = ",".join(f'"{name}"' for name in outdated_labels())  # 이름에 든 '.' 때문에 따옴표 필요
     try:
         return _paged(
             lambda start, end: (
                 db.table("voice_raw_posts")
                 .select(columns)
                 .not_.is_("classified_at", "null")
-                .or_(f"classified_by_model.is.null,classified_by_model.in.({models})")
+                .or_(f"classified_by_model.is.null,classified_by_model.in.({labels})")
                 .order("posted_at", desc=True)
                 .order("id", desc=True)
                 .range(start, end)
@@ -105,14 +103,18 @@ def fetch_upgrade_candidates(limit: int, columns: str = QUEUE_COLUMNS) -> list[d
 
 def fetch_recent_topics(hours: int = 48, limit: int = 30) -> list[str]:
     """최근 LLM이 붙인 이슈 topic 중 자주 쓰인 것 — 다음 분류 때 같은 문자열을 재사용하게 해
-    '오늘의 주요 이슈'가 실행을 넘어 묶이도록 한다."""
+    '오늘의 주요 이슈'가 실행을 넘어 묶이도록 한다.
+
+    지금 기준으로 붙은 것만 쓰고 뭉뚱그린 이름은 뺀다. 예전에 '커뮤니티 유저 성향' 같은 이름이
+    한번 생기면 이 목록을 타고 계속 재사용돼 늘 1위를 차지했다.
+    """
     db = get_supabase(use_service_role=True)
     since = (datetime.now(tz=timezone.utc) - timedelta(hours=hours)).isoformat()
     try:
         rows = (
             db.table("voice_raw_posts")
             .select("issue_summary")
-            .like("classified_by_model", "gemini%")
+            .like("classified_by_model", current_label("%"))
             .gte("posted_at", since)
             .not_.is_("issue_summary", "null")
             .limit(_PAGE)
@@ -122,8 +124,8 @@ def fetch_recent_topics(hours: int = 48, limit: int = 30) -> list[str]:
         logger.warning("최근 topic 조회 실패: %s", exc)
         return []
     counts = Counter((r.get("issue_summary") or "").strip() for r in rows)
-    counts.pop("", None)
-    return [t for t, n in counts.most_common(limit) if n >= 2]
+    usable = [t for t, n in counts.most_common() if t and n >= 2 and not is_generic_topic(t)]
+    return usable[:limit]
 
 
 def reset_all_classifications() -> int:

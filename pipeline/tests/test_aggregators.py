@@ -242,6 +242,12 @@ def test_daily_includes_top_issues(mock_get_supabase):
     assert row["total_count"] == 4
 
 
+def test_top_issues_skip_generic_names():
+    """'커뮤니티'처럼 뭉뚱그린 이름은 글이 가장 많아도 주요 이슈가 될 수 없다."""
+    posts = [_make_post(issue_summary=s) for s in ["커뮤니티"] * 4 + ["기타 질문"] * 3 + ["검성 밸런스"] * 2]
+    assert hourly._top_issues(posts) == [{"summary": "검성 밸런스", "count": 2}]
+
+
 @patch("src.aggregators.hourly.get_supabase")
 def test_daily_returns_zero_on_empty(mock_get_supabase):
     db = _db_mock()

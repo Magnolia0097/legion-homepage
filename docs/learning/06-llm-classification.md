@@ -1,164 +1,98 @@
-# 06 — Gemini LLM 감성 분류기 설계
+# 06 - LLM 분류: 게임에 대한 여론만 센다
 
-## What (무엇인가)
+## What
 
-`pipeline/src/processors/classifier.py`는 정규식 필터(Tier-1)를 통과한 게시글을
-Gemini 2.5 Flash로 감성·카테고리 분류하는 **Tier-2 분류기**.
+수집한 글의 제목을 Gemini에게 읽혀 긍정·부정·중립과 이슈 이름을 붙이는 단계다. 결과는 `voice_raw_posts`에 저장되고, 반응 탭의 모든 숫자가 여기서 나온다.
 
-분류 결과는 `voice_raw_posts` 테이블의 `sentiment`, `categories`, `issue_summary`,
-`keywords`, `classified_at` 컬럼에 저장된다.
+2026-12에 판정 기준을 바꿨다.
 
----
+| | 예전 기준(v1) | 지금 기준(v2) |
+|---|---|---|
+| 묻는 것 | 글쓴이가 어떤 감정인가 | **게임 자체를 어떻게 평가하는가** |
+| 먹튀 신고, 이상한 파티원 이야기 | 부정 | 중립 |
+| 퇴근 인사, 새 PC 자랑 | 긍정 | 중립 |
+| 담담하게 정리한 게임 문제점 | 중립 | **부정** |
+| "커뮤니티 유저 성향" 같은 이슈 이름 | 주요 이슈 1위 | 이슈로 치지 않음 |
 
-## Why (왜 이렇게 설계했나)
+## Why
 
-### google-genai vs google-generativeai
+- 예전 기준은 감정이면 무엇이든 셌다. 최근 2주에서 무작위로 고른 200건을 사람이 읽는 기준으로 다시 판정해 보니 79%만 맞았다. 틀린 42건 중 37건은 중립이어야 할 글이 긍정·부정에 들어간 경우였다.
+- 프롬프트가 "커뮤니티 유저 성향"을 이슈 이름의 예로 들고 있었다. 한번 붙은 이름은 다음 분류 때 "이미 있는 이름"으로 다시 제시되므로, 서로 상관없는 글이 계속 그 이름으로 묶여 1위를 차지했다.
+- 감정 하나만 물으면 모델은 말투에 끌려간다. 욕이 있으면 부정, 말투가 정중하면 중립이 된다. 그래서 **무엇에 대한 글인지를 먼저** 묻는다.
 
-작업 중 `google-generativeai` 패키지가 deprecated 경고를 출력했다.
+## How
 
-```
-FutureWarning: All support for the `google.generativeai` package has ended.
-Please switch to the `google.genai` package.
-```
+### 1. 대상을 먼저, 평가는 그다음
 
-→ 즉시 `google-genai` (새 SDK)로 마이그레이션.
+모델은 답을 앞에서부터 써 내려간다. 응답 형식에서 `target`을 `sentiment` 앞에 두면, 대상을 정한 뒤에 평가를 고른다.
 
-| 구분 | 구 SDK (`google.generativeai`) | 신 SDK (`google.genai`) |
-|------|-------------------------------|------------------------|
-| 패키지 | `google-generativeai` | `google-genai` |
-| 클라이언트 | `genai.GenerativeModel(model)` | `genai.Client(api_key=...)` |
-| 호출 | `model.generate_content(prompt)` | `client.models.generate_content(model=..., contents=...)` |
-| 설정 | `genai.configure(api_key=...)` | `Client(api_key=...)` 생성자에서 직접 |
+| target | 무엇 | sentiment |
+|---|---|---|
+| 게임 | 콘텐츠, 밸런스, 버그, 운영, 재화, 작업장, 득템·클리어, 게임을 접는 이야기 | 평가에 따라 긍정·부정·중립 |
+| 유저 | 특정 유저 신고·험담, 유저끼리의 다툼, 게시판 이야기, 스트리머 | 항상 중립 |
+| 기타 | 일상, 다른 게임, PC, 무슨 말인지 알 수 없는 글 | 항상 중립 |
 
-### API 오류 시 None 반환 (파이프라인 방어)
+규칙은 두 곳에 있다.
 
-```python
-except Exception as exc:
-    logger.warning("Gemini 분류 실패 (title=%r): %s", title[:30], exc)
-    return None
-```
+- 프롬프트: `classifier.py`의 `_CRITERIA`
+- 코드: `_apply_target()`. 대상이 유저·기타면 모델이 무엇이라고 답했든 중립으로 바꾸고 이슈 이름을 지운다. 욕설이 섞인 글에서 모델이 규칙을 잊는 경우를 막는다.
 
-Gemini가 실패해도 파이프라인이 멈추면 안 된다.
-`classify_unclassified()`는 `None`을 건너뛰고 다음 게시글로 진행한다.
-실패한 게시글은 `classified_at IS NULL`로 남아 다음 배치에서 재시도된다.
+`target`은 DB에 저장하지 않는다(열을 늘리지 않으려고). 비율은 실행 로그의 `글의 대상 — 게임 1,230건 · 유저 410건 · …` 줄에서 본다.
 
-### few-shot 프롬프트 (4개 예시)
+### 2. 데이터 흐름
 
-```
-긍정 (positive) × 1  — 클래스밸런스 카테고리
-부정 (negative) × 2  — 버그오류+클래스밸런스, 이벤트과금
-긍정 (positive) × 1  — 콘텐츠+커뮤니티 (공략 글)
-```
-
-실제 Aion 2 커뮤니티 말투를 반영해 모델이 게임 도메인 어휘를 올바르게 해석하도록 유도.
-
----
-
-## How (어떻게 동작하나)
-
-### 분류 흐름
+제목은 지어낸 예다.
 
 ```
-classify_unclassified(limit=50)
-        │
-        ├─ 1. Supabase: SELECT id, title, body WHERE classified_at IS NULL LIMIT 50
-        │
-        ├─ 2. for each row:
-        │       classify_post(row)
-        │           ├─ 프롬프트 구성 (title + body)
-        │           ├─ Gemini API 호출 (response_mime_type="application/json")
-        │           ├─ JSON 파싱
-        │           └─ 유효성 검증 → {sentiment, categories, issue_summary, keywords}
-        │
-        └─ 3. update_classification(id, result)
-                Supabase UPDATE SET sentiment=..., classified_at=NOW()
+제목 50건을 한 요청으로 → Gemini → [{id, target, sentiment, topic, …}]
+                                      │
+"거래 먹튀 유저 신고합니다"    유저 · 부정 · "먹튀 신고"
+                                      ↓ _apply_target
+                               중립 · 이슈 없음
+
+"전투력 표기 문제점 정리"      게임 · 부정 · "전투력 표기"
+                                      ↓ 그대로
+                               부정 · 이슈 "전투력 표기" → 주요 이슈 TOP 5의 후보
 ```
 
-### 유효성 검증 레이어
+### 3. 묶음 분류
 
-Gemini 출력이 명세를 벗어날 때 방어:
+글마다 요청을 보내면 무료 한도로 하루치를 다 못 본다. 그래서 50건을 한 요청에 묶는다.
 
-```python
-# sentiment 교정
-if sentiment not in VALID_SENTIMENTS:
-    sentiment = "neutral"          # 알 수 없는 값 → neutral
+- `classify_batch()`: 50건을 보내고, 응답을 글 번호로 되돌려 맞춘다. 응답에서 빠진 글은 다음 실행에서 다시 보낸다.
+- 모델이 한도에 걸리면 `_FALLBACK_MODELS` 순서로 다음 모델을 쓴다. 전부 막히면 키워드 규칙으로 임시 라벨을 붙이고, 나중에 LLM이 다시 매긴다.
+- `classify_post()`: 글 하나를 보내는 예전 방식(`CLASSIFIER_MODE=gemini`, `hybrid`). 기준 문구는 같이 쓰지만 지금은 돌지 않아, 실제 모델로 확인한 것은 묶음 방식뿐이다.
 
-# categories 교정
-categories = [c for c in raw_cats if c in VALID_CATEGORIES][:3]
-if not categories:
-    categories = ["기타"]          # 유효한 카테고리 없으면 기타
+### 4. 기준을 바꾸면 옛 글도 다시 매긴다
 
-# keywords 제한
-keywords = [str(k) for k in (result.get("keywords") or [])][:5]
+`labels.py`의 `CRITERIA_VERSION`이 스위치다.
+
+```
+라벨을 저장할 때   classified_by_model = "gemini-3.5-flash-lite@v2"
+다음 실행에서     "@v2"가 아닌 라벨을 최신 글부터 다시 분류
 ```
 
-### Python f-string / .format() 함정
+- 새 글을 먼저 분류하고, 남는 요청(`GEMINI_CALLS_PER_RUN`)으로 옛 글을 다시 매긴다. 한 번 실행에 최대 약 2,000건이다.
+- 다시 매긴 글이 있는 날짜는 일별 집계도 다시 계산된다. 그래서 월별 추이까지 새 기준으로 바뀐다.
+- 전체 약 11만 건이 끝나는 데 1~2주가 걸린다. **그동안 오래된 달은 옛 기준과 새 기준이 섞여 있다.**
 
-프롬프트에 JSON 예시를 넣을 때 `{}` 가 `.format()` 플레이스홀더와 충돌한다.
+### 5. 이슈 이름
 
-```python
-# 잘못된 예 — KeyError: '\n  "sentiment"'
-prompt = """출력 형식: {"sentiment": ...}""".format(title=title)
+`is_generic_topic()`이 "커뮤니티", "기타 질문"처럼 무슨 일인지 알 수 없는 이름을 거른다. 분류할 때, 다음 분류에 기존 이름을 알려 줄 때, TOP 5를 셀 때 모두 이 함수를 쓴다.
 
-# 올바른 예 — {{ }} 로 이스케이프
-prompt = """출력 형식: {{"sentiment": ...}}""".format(title=title)
-```
+## 주의사항
 
-**교훈**: `.format()` 을 쓰는 문자열에 `{`, `}` 가 있으면 모두 `{{`, `}}` 로 바꾼다.
-대안으로 f-string + 변수 조립, 또는 `string.Template` ($치환) 을 사용할 수도 있다.
-
----
-
-## 카테고리 설계
-
-| 카테고리 | 대상 |
-|---------|------|
-| 클래스밸런스 | 직업 강/약, 상향/하향 패치 반응 |
-| 버그오류 | 게임 버그, UI 오류, 서버 장애 |
-| 콘텐츠 | 던전, 레이드, 퀘스트 관련 |
-| 이벤트과금 | 이벤트 보상, 캐시샵, 과금 구조 |
-| 커뮤니티 | 길드, 유저 관계, 공략 공유 |
-| 기타 | 위 분류에 해당하지 않는 글 |
-
----
-
-## 테스트 전략
-
-### Mock 사용 이유
-
-실제 Gemini API를 테스트마다 호출하면:
-- 무료 250 RPD 소모
-- 네트워크 필요 (CI/CD 환경 불가)
-- 응답 불결정성 → 테스트 flaky
-
-→ `unittest.mock.patch("src.processors.classifier._get_client")` 로 클라이언트만 mock.
-  응답 JSON을 직접 지정해 각 시나리오를 결정론적으로 검증.
-
-### 검증 항목 (12개 테스트)
-
-| 테스트 | 검증 내용 |
-|--------|-----------|
-| 정상 분류 3개 | positive/negative/neutral 각 1개 |
-| sentiment 교정 | 유효하지 않은 값 → neutral |
-| categories 교정 | 유효하지 않은 카테고리 → 기타 |
-| categories 최대 3개 | 4개 이상 반환 시 잘라냄 |
-| keywords 최대 5개 | 7개 이상 반환 시 잘라냄 |
-| API 오류 → None | Exception 발생 시 None 반환 |
-| JSON 파싱 실패 → None | 유효하지 않은 JSON → None |
-| 빈 summary → None | 빈 문자열 → None 변환 |
-| 상수 검증 2개 | VALID_SENTIMENTS, VALID_CATEGORIES |
-
----
+- **기준 문구를 고치면** `CRITERIA_VERSION`을 1 올리고 `pipeline/eval/LABELING_GUIDE.md`도 같이 고친다. 버전을 올리지 않으면 이미 저장된 글은 옛 기준으로 남는다.
+- **새 모델을 쓰면** `labels.py`의 `LLM_MODELS`에도 적는다. 빠뜨리면 다음 기준 변경 때 그 모델의 라벨이 재분류되지 않는다(테스트가 잡아 준다).
+- 재분류를 멈추려면 `pipeline.yml`의 `GEMINI_CALLS_PER_RUN`을 5 정도로 낮춘다. 새 글 분류에는 그 정도면 충분하다.
+- 프롬프트의 예시는 지어낸 제목만 쓴다. 이 저장소는 공개라 실제 글의 제목을 넣으면 안 된다.
+- 제목만 보고 판단하므로 애매한 글은 남는다. 정확도를 숫자로 말하려면 사람이 단 정답이 필요한데(`pipeline/eval/`), 아직 만들지 않았다.
+- `.format()`을 쓰는 프롬프트에 중괄호를 그대로 쓰면 오류가 난다. `{{`, `}}`로 적는다.
 
 ## 관련 파일
 
-- `pipeline/src/processors/classifier.py` — 구현
-- `pipeline/tests/test_classifier.py` — 12개 단위 테스트 (mock)
-- `pipeline/src/processors/filter.py` — Tier-1 (이 분류기 전 단계)
-- `docs/learning/05-filter-design.md` — Tier-1 설계 문서
-
----
-
-## 다음 학습
-
-- `07-pipeline-orchestration.md` — `run_pipeline.py` 오케스트레이션 (Task 8 완료 후)
+- `pipeline/src/processors/classifier.py`: 프롬프트, 요청, 응답 검사
+- `pipeline/src/processors/labels.py`: 기준 버전, 이슈 이름 거르기
+- `pipeline/src/db.py`: `fetch_upgrade_candidates()`(다시 매길 글), `fetch_recent_topics()`(재사용할 이슈 이름)
+- `pipeline/tests/test_classifier.py`, `test_labels.py`
+- [09 - 집계](09-aggregation.md), [10 - 반응 화면](10-frontend-dashboard.md)

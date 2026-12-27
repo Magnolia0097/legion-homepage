@@ -8,6 +8,7 @@ import pytest
 from google.genai import errors as genai_errors
 
 from src.processors import classifier as clf
+from src.processors import labels
 from src.processors.classifier import (
     VALID_CATEGORIES,
     VALID_SENTIMENTS,
@@ -362,16 +363,16 @@ _BATCH_POSTS = [_queue_post(101, "망겜 ㅅㅂ"), _queue_post(102, "쟁탈전 �
 @patch("src.processors.classifier._get_client")
 def test_classify_batch_maps_results_to_post_ids(mock_get_client, fresh_llm_state):
     mock_get_client.return_value = _mock_client(
-        '[{"id":1,"sentiment":"negative","categories":["커뮤니티"],"topic":"게임 전반 불만","keywords":["망겜"]},'
-        ' {"id":2,"sentiment":"positive","categories":["콘텐츠"],"topic":"쟁탈전 호평","keywords":["쟁탈전"]},'
-        ' {"id":3,"sentiment":"neutral","categories":["콘텐츠"],"topic":"성역 매크로 질문","keywords":["성역","매크로"]}]'
+        '[{"id":1,"target":"게임","sentiment":"negative","categories":["기타"],"topic":"게임 전반 불만","keywords":["망겜"]},'
+        ' {"id":2,"target":"게임","sentiment":"positive","categories":["콘텐츠"],"topic":"쟁탈전 호평","keywords":["쟁탈전"]},'
+        ' {"id":3,"target":"게임","sentiment":"neutral","categories":["콘텐츠"],"topic":"","keywords":["성역","매크로"]}]'
     )
     results = clf.classify_batch(_BATCH_POSTS, known_topics=["게임 이탈"])
 
     assert {k: v["sentiment"] for k, v in results.items()} == {101: "negative", 102: "positive", 103: "neutral"}
     assert results[102]["issue_summary"] == "쟁탈전 호평"  # topic이 issue_summary로 저장된다
     assert results[103]["keywords"] == ["성역", "매크로"]
-    assert results[101]["model"] == clf._model_chain()[0]
+    assert results[101]["model"] == labels.current_label(clf._model_chain()[0])
     prompt = mock_get_client.return_value.models.generate_content.call_args.kwargs["contents"]
     assert "게임 이탈" in prompt and "쟁탈전 존나잘만든듯" in prompt
     assert fresh_llm_state.requests == 1 and fresh_llm_state.ok == 1
@@ -391,6 +392,56 @@ def test_classify_batch_missing_and_invalid_items(mock_get_client, fresh_llm_sta
     assert results[101]["categories"] == ["기타"]
     assert results[101]["issue_summary"] is None
     assert fresh_llm_state.fallbacks["invalid_sentiment"] == 1
+
+
+@patch("src.processors.classifier._get_client")
+def test_batch_forces_neutral_when_post_is_not_about_the_game(mock_get_client, fresh_llm_state):
+    """게임 얘기가 아닌 글은 모델이 긍정·부정으로 답해도 중립이고, 주요 이슈에도 오르지 않는다."""
+    posts = [_queue_post(1, "거래 먹튀 유저 신고"), _queue_post(2, "퇴근하고 치킨 먹는다"),
+             _queue_post(3, "남툴 문제점 정리해 봤습니다")]
+    mock_get_client.return_value = _mock_client(
+        '[{"id":1,"target":"유저","sentiment":"negative","categories":["커뮤니티"],"topic":"먹튀 신고","keywords":[]},'
+        ' {"id":2,"target":"기타","sentiment":"positive","categories":["기타"],"topic":"일상","keywords":[]},'
+        ' {"id":3,"target":"게임","sentiment":"negative","categories":["기타"],"topic":"남툴 기준","keywords":[]}]'
+    )
+    results = clf.classify_batch(posts)
+
+    assert [results[i]["sentiment"] for i in (1, 2, 3)] == ["neutral", "neutral", "negative"]
+    assert [results[i]["issue_summary"] for i in (1, 2, 3)] == [None, None, "남툴 기준"]
+
+
+@patch("src.processors.classifier._get_client")
+def test_batch_drops_generic_topics(mock_get_client, fresh_llm_state):
+    """'커뮤니티 유저 성향'처럼 무슨 일인지 알 수 없는 이름은 이슈로 저장하지 않는다."""
+    mock_get_client.return_value = _mock_client(
+        '[{"id":1,"target":"게임","sentiment":"negative","categories":[],"topic":"커뮤니티 유저 성향","keywords":[]},'
+        ' {"id":2,"target":"게임","sentiment":"positive","categories":[],"topic":"콘텐츠","keywords":[]},'
+        ' {"id":3,"target":"게임","sentiment":"neutral","categories":[],"topic":"성역 난이도","keywords":[]}]'
+    )
+    results = clf.classify_batch(_BATCH_POSTS)
+
+    assert [results[i]["issue_summary"] for i in (101, 102, 103)] == [None, None, "성역 난이도"]
+    assert results[101]["sentiment"] == "negative"  # 이름만 버리고 감정은 그대로 둔다
+
+
+def test_batch_schema_asks_for_target_before_sentiment():
+    """모델은 필드를 순서대로 써 내려간다 — 대상을 먼저 정해야 감정 판단에 반영된다."""
+    item = clf._BATCH_SCHEMA["items"]
+    order = item["propertyOrdering"]
+    assert order.index("target") < order.index("sentiment")
+    assert set(order) == set(item["properties"]) == set(item["required"])
+
+
+@patch("src.processors.classifier._get_client")
+def test_single_post_path_uses_the_same_criteria(mock_get_client, fresh_llm_state):
+    mock_get_client.return_value = _mock_client(
+        '{"target":"유저","sentiment":"negative","categories":["커뮤니티"],"issue_summary":"유저 험담.","keywords":[]}')
+
+    result = classify_post({"id": 1, "title": "어제 공팟에서 이상한 사람 만났네"})
+
+    assert (result["sentiment"], result["issue_summary"]) == ("neutral", None)
+    prompt = mock_get_client.return_value.models.generate_content.call_args.kwargs["contents"]
+    assert clf._CRITERIA in prompt and clf._CRITERIA in clf.build_batch_prompt(_BATCH_POSTS)
 
 
 @patch("src.processors.classifier._get_client")
@@ -419,7 +470,7 @@ def test_classify_batch_quota_falls_back_to_next_model(mock_get_client, fresh_ll
 
     models = [c.kwargs["model"] for c in client.models.generate_content.call_args_list]
     assert len(models) == 2 and models[0] != models[1]
-    assert results[101]["model"] == models[1]
+    assert results[101]["model"] == labels.current_label(models[1])
     assert models[0] in clf._dead_models
 
 

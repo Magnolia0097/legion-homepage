@@ -13,6 +13,11 @@
   --text-muted: #7a6030;
   --border-gold: rgba(212, 160, 23, 0.3);
   --border-dark: rgba(212, 160, 23, 0.12);
+  /* 반응 페이지의 긍정·부정·중립. 색을 구분하기 어려운 사람에게도 서로 달라 보이는 값으로 맞췄다. */
+  --voice-pos: #5bb47c;
+  --voice-neg: #de4e4b;
+  --voice-neu: #8a8071;
+  --class-ink: 0%;
 }
 
 /* ── Light Mode ── */
@@ -28,6 +33,10 @@
   --text-muted: #b8956a;
   --border-gold: rgba(180, 120, 0, 0.28);
   --border-dark: rgba(180, 120, 0, 0.1);
+  --voice-pos: #227e5c;
+  --voice-neg: #db1e16;
+  --voice-neu: #978b78;
+  --class-ink: 55%; /* 옅은 직업 색은 밝은 바탕에서 안 읽혀서 글자색을 이만큼 섞는다 */
 }
 
 @theme inline {
@@ -215,6 +224,8 @@ body[data-hero="1"] main {
   scrollbar-width: thin;
   scrollbar-color: var(--gold-dark) var(--bg-base);
 }
+/* 크롬은 그래프를 누를 때도 초점 테두리를 그린다. 키보드로 들어왔을 때만 보이게 한다. */
+.recharts-wrapper :focus:not(:focus-visible) { outline: none; }
 
 /* ── 멤버 플레이스홀더 shimmer (천천히 한 번, 이후 긴 휴식) ── */
 @keyframes shimmer-pulse {
@@ -274,6 +285,9 @@ body[data-hero="1"] main {
 @property --text-muted { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --border-gold { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --border-dark { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --voice-pos { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --voice-neg { syntax: '<color>'; inherits: true; initial-value: transparent; }
+@property --voice-neu { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --v2-line { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --v2-sign { syntax: '<color>'; inherits: true; initial-value: transparent; }
 @property --v2-cta { syntax: '<color>'; inherits: true; initial-value: transparent; }
@@ -286,7 +300,8 @@ html[data-fading] {
   transition: 0.25s ease;
   transition-property:
     --bg-base, --bg-card, --bg-header, --gold-light, --gold-mid, --gold-dark,
-    --text-main, --text-sub, --text-muted, --border-gold, --border-dark, --v2-line,
+    --text-main, --text-sub, --text-muted, --border-gold, --border-dark,
+    --voice-pos, --voice-neg, --voice-neu, --v2-line,
     --v2-sign, --v2-cta, --v2-ink, --v2-cta-sub, --v2-rule, --v2-on,
     --v2-hover;
 }

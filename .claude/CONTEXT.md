@@ -57,7 +57,7 @@
 
 ## 현재 진행 상태
 
-- **최신 작업**: feat: 여론 분류 기준을 "게임 자체에 대한 평가"로 바꿈 (2026-12-27)
+- **최신 작업**: feat: 반응 탭의 추이를 주별·월별과 총 게시글 수로도 볼 수 있게 함 (2026-12-27)
 - **브랜치**: master (푸시하면 Cloudflare Pages와 Workers가 자동 배포)
 
 ### 완료된 Task
@@ -120,6 +120,10 @@
   - 기준 문구는 `processors/classifier.py`의 `_CRITERIA`, 버전은 `processors/labels.py`의 `CRITERIA_VERSION`
   - 옛 글 약 11만 건을 최신 글부터 1~2주에 걸쳐 다시 매긴다 (실행당 최대 2,000건, 기존 요청 상한 그대로)
   - 학습 문서: `docs/learning/06-llm-classification.md`
+- ✅ 반응 탭: 추이의 주별·월별 보기와 총 게시글 수 토글, 실제와 어긋나던 글 수 수정 (2026-12-27)
+  - 하루치 집계를 화면에서 더한다: `frontend/lib/voiceTrend.ts` (DB 변경 없음, `cd frontend && npm test`)
+  - 직업별 반응과 원문 목록은 최신 글 몇 건이 아니라 그 기간의 글 전부를 센다: `frontend/components/voice/{ClassBoard,PostList}.tsx`
+  - 학습 문서: `docs/learning/10-frontend-dashboard.md`
 
 ### 다음 Task
 - ⏳ **다음 주말**: Supabase 실 데이터 연결 (`docs/NEXT_WEEKEND.md` 참조)

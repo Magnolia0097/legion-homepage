@@ -18,6 +18,24 @@ import rpgRoute from './routes/rpg'
 
 const app = new Hono<{ Bindings: Env; Variables: Variables }>()
 
+// CORS 설정 - Pages 도메인만 허용
+// Rate Limiting보다 먼저 둔다. 그래야 429 응답도 화면이 읽을 수 있고, 사전 요청(OPTIONS)이 횟수에 들어가지 않는다.
+app.use('/api/*', cors({
+  origin: (origin) => {
+    const allowed = [
+      'http://localhost:3000',
+      'http://127.0.0.1:3000',
+      'https://legion-homepage.pages.dev',
+      'https://legion-homepage-magnolia0097.pages.dev',
+      'https://nania-ssimdang.pages.dev',
+    ]
+    return allowed.includes(origin) ? origin : null
+  },
+  allowHeaders: ['Content-Type', 'Authorization'],
+  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  maxAge: 86400, // 사전 요청 결과를 브라우저가 기억한다 (크롬은 최대 2시간)
+}))
+
 // ─── IP 기반 Rate Limiting (Workers 인메모리, IP당 분당 200req) ───
 const ipCountMap = new Map<string, { count: number; resetAt: number }>()
 const RATE_LIMIT = 200
@@ -41,22 +59,6 @@ app.use('/api/*', async (c, next) => {
   }
   await next()
 })
-
-// CORS 설정 - Pages 도메인만 허용
-app.use('/api/*', cors({
-  origin: (origin) => {
-    const allowed = [
-      'http://localhost:3000',
-      'http://127.0.0.1:3000',
-      'https://legion-homepage.pages.dev',
-      'https://legion-homepage-magnolia0097.pages.dev',
-      'https://nania-ssimdang.pages.dev',
-    ]
-    return allowed.includes(origin) ? origin : null
-  },
-  allowHeaders: ['Content-Type', 'Authorization'],
-  allowMethods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-}))
 
 // API GET 응답 캐시 완전 방지 (Cloudflare 엣지 + 브라우저 캐시 모두 차단)
 app.use('/api/*', async (c, next) => {

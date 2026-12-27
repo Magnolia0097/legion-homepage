@@ -6,7 +6,7 @@ on:
   workflow_dispatch:          # GitHub에서 수동 실행 버튼
     inputs:
       reset_classifications:
-        description: '기존 분류를 모두 초기화하고 재분류 (중립 제거 등 새 기준 적용)'
+        description: '기존 분류를 모두 지우기 — 평소에는 끄세요. 바뀐 기준은 이 옵션 없이도 자동 적용됩니다'
         type: boolean
         default: false
 

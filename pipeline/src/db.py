@@ -131,7 +131,9 @@ def fetch_recent_topics(hours: int = 48, limit: int = 30) -> list[str]:
 def reset_all_classifications() -> int:
     """모든 게시글의 분류를 초기화(classified_at=NULL)해 다음 실행 때 재분류되게 함.
 
-    분류 로직(예: 중립 제거)을 바꾼 뒤 기존 데이터까지 새 기준으로 다시 매기고 싶을 때 사용.
+    분류 기준을 바꿨을 때 쓰는 기능이 아니다. 그때는 labels.CRITERIA_VERSION만 올리면
+    옛 라벨을 보여 주면서 차례로 다시 매긴다. 이 함수는 라벨을 전부 지우므로,
+    실행당 상한(약 2,000건)으로 다시 채워질 때까지 분류가 빈다.
     스팸 포함 전부 초기화 — 다음 실행에서 필터·분류를 다시 거친다.
 
     Returns:

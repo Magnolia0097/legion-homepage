@@ -295,8 +295,8 @@ def main() -> int:
 
     crashed: BaseException | None = None
     try:
-        # ── 0. (선택) 전체 재분류 — RESET_CLASSIFICATIONS=1 일 때만 ──
-        # 분류 기준을 바꾼 뒤 기존 데이터까지 새 기준으로 다시 매기고 싶을 때 사용.
+        # ── 0. (선택) 분류 전부 지우기 — RESET_CLASSIFICATIONS=1 일 때만 ──
+        # 분류 기준을 바꿨을 때는 쓰지 않는다. CRITERIA_VERSION을 올리면 옛 글이 차례로 재분류된다.
         if os.environ.get("RESET_CLASSIFICATIONS", "").strip().lower() in ("1", "true", "yes"):
             logger.info("RESET_CLASSIFICATIONS=on → 기존 분류 초기화 후 재분류")
             reset_all_classifications()

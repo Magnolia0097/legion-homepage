@@ -98,7 +98,7 @@ export default function ReactionsPage() {
           {latest.day === kstToday() ? '오늘의' : korean(latest.day)} 주요 이슈 TOP 5
         </h2>
         <p className="text-xs mb-3" style={{ color: 'var(--text-muted)' }}>
-          하루 동안 가장 많이 언급된 이슈 · 원문 버튼으로 출처 글 확인
+          하루 동안 긍정·부정 글에 가장 많이 나온 이슈 · 원문 버튼으로 출처 글 확인
         </p>
         {issues.length > 0 ? (
           <div className="space-y-3">

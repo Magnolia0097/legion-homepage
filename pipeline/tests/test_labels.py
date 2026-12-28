@@ -1,5 +1,6 @@
 """라벨 버전·이슈 이름 규칙과, 이를 쓰는 DB 조회 테스트."""
 
+import re
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -17,7 +18,7 @@ def test_current_label_fits_the_column():
 
 def test_outdated_labels_cover_old_criteria_but_not_the_current_one():
     old = labels.outdated_labels()
-    assert "local-keyword" in old and "gemini-3.5-flash-lite" in old
+    assert {"local-keyword", "gemini-3.5-flash-lite", "gemini-3.5-flash-lite@v2"} <= set(old)
     assert not any(labels.current_label(m) in old for m in labels.LLM_MODELS)
 
 
@@ -35,11 +36,19 @@ def test_every_model_in_use_is_registered():
 
 @pytest.mark.parametrize(("name", "generic"), [
     ("커뮤니티", True), ("커뮤니티 유저 성향", True), ("콘텐츠", True), ("기타 질문", True),
-    ("스펙 공유 질문", True), ("클래스밸런스", True),
+    ("스펙 공유 질문", True), ("클래스밸런스", True), ("공략·팁 나눔", True), ("아이템 자랑", True),
     ("검성 밸런스", False), ("성역 난이도", False), ("운영 불만", False), ("신규 콘텐츠 부족", False),
 ])
 def test_is_generic_topic(name, generic):
     assert labels.is_generic_topic(name) is generic
+
+
+def test_topics_suggested_in_the_prompt_are_not_dropped_as_generic():
+    """프롬프트가 권하는 이름을 코드가 걸러 내면 그 이슈는 순위에서 통째로 사라진다."""
+    section = classifier._BATCH_PROMPT.split("자주 나오는 이슈는")[1].split("이름은 쓰지 마세요")[0]
+    suggested = [n for n in re.findall(r'"([^"<>]+)"', section.rsplit('- "커뮤니티"', 1)[0])]
+    assert len(suggested) > 15
+    assert [n for n in suggested if labels.is_generic_topic(n)] == []
 
 
 def _query_mock(rows: list[dict]) -> MagicMock:
@@ -60,7 +69,8 @@ def test_upgrade_queue_asks_for_unlabelled_and_outdated_posts():
         assert db.fetch_upgrade_candidates(limit=0) == []
     condition = q.or_.call_args.args[0]
     assert condition.startswith("classified_by_model.is.null,classified_by_model.in.(")
-    assert '"gemini-3.5-flash-lite"' in condition and "@v" not in condition
+    assert '"gemini-3.5-flash-lite"' in condition and '"gemini-3.5-flash-lite@v2"' in condition
+    assert labels.current_label("gemini-3.5-flash-lite") not in condition
 
 
 def test_recent_topics_come_from_current_criteria_and_skip_generic_names():

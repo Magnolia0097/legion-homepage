@@ -378,6 +378,21 @@ def test_batch_mode_classifies_in_batches_and_refreshes_touched_days(settings, b
     assert len(days) == 5  # 분류된 글의 posted_at이 집계 단계로 넘어간다
 
 
+def test_batch_mode_passes_repeated_topics_to_the_next_batch(settings, batch_env, recorded):
+    """두 번 이상 쓴 이슈 이름만 많이 쓴 순으로 다음 묶음에 알려 준다."""
+    settings(classifier_mode="batch", llm_batch_size=4, gemini_calls_per_run=2, llm_min_interval=0)
+    batch_env["fetch_new"].return_value = [_queue_post(i) for i in range(1, 9)]
+    names = ["키나 수급", "키나 수급", "키나 수급", "한 번 나온 이슈"]
+    batch_env["batch"].side_effect = lambda b, topics: {
+        p["id"]: {**_llm_result(p["id"]), "issue_summary": name} for p, name in zip(b, names)}
+
+    main()
+
+    first, second = (c.args[1] for c in batch_env["batch"].call_args_list)
+    assert first == ["성역 난이도"]  # 최근 48시간에 쓰인 이름
+    assert second == ["키나 수급", "성역 난이도"]
+
+
 def test_batch_mode_marks_ads_as_spam_without_llm(settings, batch_env, recorded):
     settings(classifier_mode="batch", llm_batch_size=50, gemini_calls_per_run=2)
     ad = _queue_post(1, "｜4만명 회원보유｜키나판매｜최대규모 통디｜")

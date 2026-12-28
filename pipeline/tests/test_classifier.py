@@ -1,6 +1,8 @@
 """Gemini 분류기 단위 테스트 — API mock 사용."""
 
+import json
 import logging
+import re
 
 from unittest.mock import MagicMock, patch
 
@@ -394,42 +396,57 @@ def test_classify_batch_missing_and_invalid_items(mock_get_client, fresh_llm_sta
     assert fresh_llm_state.fallbacks["invalid_sentiment"] == 1
 
 
+@pytest.mark.parametrize(("target", "title", "expected"), [
+    ("게임", "남툴 문제점 정리해 봤습니다", "negative"),
+    ("운영", "작업장은 대체 언제 잡냐", "negative"),
+    ("유저", "공팟 사람들 딜 수준 왜 이러냐", "neutral"),
+    ("기타", "옆집 서버 또 터졌네", "neutral"),
+    ("불명", "하 진짜 답이 없다", "neutral"),
+    (None, "망겜 접는다", "negative"),  # 대상이 빠진 응답은 모델의 답을 그대로 둔다
+])
 @patch("src.processors.classifier._get_client")
-def test_batch_forces_neutral_when_post_is_not_about_the_game(mock_get_client, fresh_llm_state):
-    """게임 얘기가 아닌 글은 모델이 긍정·부정으로 답해도 중립이고, 주요 이슈에도 오르지 않는다."""
-    posts = [_queue_post(1, "거래 먹튀 유저 신고"), _queue_post(2, "퇴근하고 치킨 먹는다"),
-             _queue_post(3, "남툴 문제점 정리해 봤습니다")]
-    mock_get_client.return_value = _mock_client(
-        '[{"id":1,"target":"유저","sentiment":"negative","categories":["커뮤니티"],"topic":"먹튀 신고","keywords":[]},'
-        ' {"id":2,"target":"기타","sentiment":"positive","categories":["기타"],"topic":"일상","keywords":[]},'
-        ' {"id":3,"target":"게임","sentiment":"negative","categories":["기타"],"topic":"남툴 기준","keywords":[]}]'
-    )
-    results = clf.classify_batch(posts)
+def test_only_posts_about_the_game_count_as_opinion(mock_get_client, fresh_llm_state, target, title, expected):
+    """게임·운영 이야기가 아니면 모델이 부정으로 답해도 중립이고, 주요 이슈에도 오르지 않는다."""
+    mock_get_client.return_value = _mock_client(json.dumps([{
+        "id": 1, "about": "x", "target": target, "sentiment": "negative",
+        "categories": ["기타"], "topic": "남툴 기준", "keywords": []}]))
 
-    assert [results[i]["sentiment"] for i in (1, 2, 3)] == ["neutral", "neutral", "negative"]
-    assert [results[i]["issue_summary"] for i in (1, 2, 3)] == [None, None, "남툴 기준"]
+    result = clf.classify_batch([_queue_post(1, title)])[1]
+
+    assert result["sentiment"] == expected
+    assert result["issue_summary"] == ("남툴 기준" if expected == "negative" else None)
 
 
 @patch("src.processors.classifier._get_client")
-def test_batch_drops_generic_topics(mock_get_client, fresh_llm_state):
-    """'커뮤니티 유저 성향'처럼 무슨 일인지 알 수 없는 이름은 이슈로 저장하지 않는다."""
+def test_batch_keeps_topics_only_for_opinions_with_a_clear_issue(mock_get_client, fresh_llm_state):
+    """뭉뚱그린 이름과, 의견이 없는(중립) 글에 붙은 이름은 이슈로 저장하지 않는다."""
     mock_get_client.return_value = _mock_client(
         '[{"id":1,"target":"게임","sentiment":"negative","categories":[],"topic":"커뮤니티 유저 성향","keywords":[]},'
-        ' {"id":2,"target":"게임","sentiment":"positive","categories":[],"topic":"콘텐츠","keywords":[]},'
+        ' {"id":2,"target":"게임","sentiment":"positive","categories":[],"topic":"성역 난이도","keywords":[]},'
         ' {"id":3,"target":"게임","sentiment":"neutral","categories":[],"topic":"성역 난이도","keywords":[]}]'
     )
     results = clf.classify_batch(_BATCH_POSTS)
 
-    assert [results[i]["issue_summary"] for i in (101, 102, 103)] == [None, None, "성역 난이도"]
+    assert [results[i]["issue_summary"] for i in (101, 102, 103)] == [None, "성역 난이도", None]
     assert results[101]["sentiment"] == "negative"  # 이름만 버리고 감정은 그대로 둔다
 
 
-def test_batch_schema_asks_for_target_before_sentiment():
+def test_batch_schema_asks_what_the_post_is_about_first():
     """모델은 필드를 순서대로 써 내려간다 — 대상을 먼저 정해야 감정 판단에 반영된다."""
     item = clf._BATCH_SCHEMA["items"]
     order = item["propertyOrdering"]
-    assert order.index("target") < order.index("sentiment")
+    assert order.index("about") < order.index("target") < order.index("sentiment")
     assert set(order) == set(item["properties"]) == set(item["required"])
+
+
+def test_criteria_examples_follow_the_rules():
+    """예시가 규칙과 어긋나면 모델은 예시를 따른다 — 대상 이름과 중립 규칙을 예시마다 확인한다."""
+    examples = re.findall(r'^- "(.+)" → (.+) / (.+) / (\w+)$', clf._CRITERIA, flags=re.M)
+    assert len(examples) > 20
+    for title, _about, target, sentiment in examples:
+        assert target in clf.VALID_TARGETS and sentiment in VALID_SENTIMENTS, title
+        assert clf._apply_rules(target, sentiment, None)[0] == sentiment, title
+    assert {t for _, _, t, _ in examples} == set(clf.VALID_TARGETS)
 
 
 @patch("src.processors.classifier._get_client")

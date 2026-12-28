@@ -120,6 +120,11 @@
   - 기준 문구는 `processors/classifier.py`의 `_CRITERIA`, 버전은 `processors/labels.py`의 `CRITERIA_VERSION`
   - 옛 글 약 11만 건을 최신 글부터 약 2주에 걸쳐 다시 매긴다 (실행당 최대 2,000건, 기존 요청 상한 그대로)
   - 학습 문서: `docs/learning/06-llm-classification.md`
+- ✅ 여론 분류 기준 다듬기(v3): 실제 라벨에 남아 있던 오류 수정 (2026-12-28)
+  - 게임 용어가 섞인 유저 험담과 무엇이 불만인지 알 수 없는 글도 중립. 모델이 "누구 이야기인지"를 먼저 적는다
+  - 이슈 이름은 긍정·부정 글에만 붙인다. 자주 나오는 이슈는 정해 둔 이름으로 통일
+  - 재분류는 최신 글부터 다시 시작 (`CRITERIA_VERSION = 3`)
+  - 학습 문서: `docs/learning/06-llm-classification.md`
 - ✅ 반응 탭: 추이의 주별·월별 보기와 총 게시글 수 토글, 실제와 어긋나던 글 수 수정 (2026-12-27)
   - 하루치 집계를 화면에서 더한다: `frontend/lib/voiceTrend.ts` (DB 변경 없음, `cd frontend && npm test`)
   - 직업별 반응과 원문 목록은 최신 글 몇 건이 아니라 그 기간의 글 전부를 센다: `frontend/components/voice/{ClassBoard,PostList}.tsx`

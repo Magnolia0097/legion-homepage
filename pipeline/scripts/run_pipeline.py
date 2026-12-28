@@ -66,6 +66,7 @@ logger = logging.getLogger(__name__)
 _CLASSIFY_SLEEP = 4.5  # gemini-2.5-flash-lite 무료 15 RPM → 4.5초 간격 (≈13 req/분)
 _KST = timezone(timedelta(hours=9))
 _FREE_BOARD = 6388  # 자유게시판 — 활동량이 많아 2페이지 수집
+_KNOWN_TOPICS = 30  # 다음 묶음에 알려 줄 이슈 이름 수
 
 
 def _parse_ts(iso_str: str | None) -> datetime | None:
@@ -119,10 +120,12 @@ def _classify_batch(run: RunRecord, settings: Settings) -> list[str]:
         else:
             candidates.append(post)
 
-    known_topics = fetch_recent_topics() if candidates else []
+    # 같은 이슈가 묶음마다 다른 이름으로 흩어지지 않도록, 두 번 이상 쓴 이름을 많이 쓴 순으로 알려 준다.
+    # 한 번 나온 이름까지 알려 주면 목록이 금방 차고, 내용이 다른 글까지 그 이름에 끼워 맞춘다.
+    topic_counts = Counter(dict.fromkeys(fetch_recent_topics() if candidates else [], 2))
     llm_available = True
     last_call: float | None = None
-    targets: Counter = Counter()  # 글의 대상(게임·유저·기타) — 게임이 아닌 글은 중립으로 저장된다
+    targets: Counter = Counter()  # 글의 대상 — 게임·운영이 아닌 글은 중립으로 저장된다
     done = 0
     while done < len(candidates):
         if time.monotonic() - started > settings.classify_time_budget:
@@ -135,7 +138,7 @@ def _classify_batch(run: RunRecord, settings: Settings) -> list[str]:
                 time.sleep(wait)  # 무료 RPM 한도 대비
         last_call = time.monotonic()
         try:
-            results = classify_batch(batch, known_topics)
+            results = classify_batch(batch, [t for t, n in topic_counts.most_common(_KNOWN_TOPICS) if n >= 2])
         except LLMUnavailable as exc:
             logger.warning("LLM 사용 불가 — 이번 실행의 LLM 분류 중단: %s", exc)
             llm_available = False
@@ -147,10 +150,7 @@ def _classify_batch(run: RunRecord, settings: Settings) -> list[str]:
         if saved:
             touched += [p["posted_at"] for p in batch if p["id"] in results]
         targets.update(r.get("target") or "모름" for r in results.values())
-        for result in results.values():  # 같은 실행 안에서도 topic 문자열을 맞추도록 누적
-            topic = result.get("issue_summary")
-            if topic and topic not in known_topics and len(known_topics) < 40:
-                known_topics.append(topic)
+        topic_counts.update(r["issue_summary"] for r in results.values() if r.get("issue_summary"))
 
     if targets:
         logger.info("글의 대상 — %s", " · ".join(f"{k} {n}건" for k, n in targets.most_common()))

@@ -64,7 +64,7 @@ pipeline/
 
 ## 분류 기준 바꾸기
 
-기준은 `src/processors/classifier.py`의 `_CRITERIA`에 있다. 지금은 "게임 자체에 대한 평가"만 긍정·부정으로 센다
+기준은 `src/processors/classifier.py`의 `_CRITERIA`에 있다. 지금은 "게임과 그 운영에 대한 평가"만 긍정·부정으로 센다
 ([docs/learning/06-llm-classification.md](../docs/learning/06-llm-classification.md)).
 
 1. `eval/LABELING_GUIDE.md`와 `_CRITERIA`를 같이 고친다

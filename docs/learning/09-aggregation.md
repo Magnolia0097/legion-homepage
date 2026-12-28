@@ -100,7 +100,7 @@ db.table("voice_hourly_stats").upsert(
 
 ## daily_stats 추가 필드: top_issues
 
-일별 집계에만 있는 `top_issues` — 당일 가장 많이 언급된 이슈 TOP 5:
+일별 집계에만 있는 `top_issues` — 그날 긍정·부정 글에 가장 많이 나온 이슈 TOP 5:
 
 ```python
 # issue_summary(LLM이 붙인 짧은 이슈 이름) 빈도 TOP 5
@@ -115,7 +115,7 @@ top_issues = sorted(issue_counts.items(), key=lambda x: x[1], reverse=True)[:5]
 출력: `[{"summary": "검성 밸런스", "count": 12}, ...]`
 
 `is_generic_topic()`이 없을 때는 서로 상관없는 글이 "커뮤니티"라는 이름으로 묶여 늘 1위였다.
-게임과 무관한 글에는 이제 이슈 이름이 붙지 않는다.
+이슈 이름은 분류할 때 긍정·부정 글에만 붙으므로, 중립 글은 여기서 따로 빼지 않아도 세지 않는다([06](06-llm-classification.md)).
 
 ---
 

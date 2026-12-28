@@ -28,9 +28,9 @@ VALID_SENTIMENTS: frozenset[str] = frozenset({"positive", "negative", "neutral"}
 VALID_CATEGORIES: list[str] = [
     "클래스밸런스", "버그오류", "콘텐츠", "이벤트과금", "커뮤니티", "기타",
 ]
-# 글의 대상. 여론은 게임에 대한 평가만 센다 — 나머지 둘은 감정이 아무리 세도 중립이다.
-TARGET_GAME = "게임"
-VALID_TARGETS: list[str] = [TARGET_GAME, "유저", "기타"]
+# 글의 대상. 게임과 그 운영에 대한 평가만 여론으로 센다 — 나머지는 감정이 아무리 세도 중립이다.
+COUNTED_TARGETS: tuple[str, ...] = ("게임", "운영")
+VALID_TARGETS: list[str] = [*COUNTED_TARGETS, "유저", "기타", "불명"]
 
 
 class LLMUnavailable(Exception):
@@ -116,46 +116,83 @@ def _model_chain() -> list[str]:
 # ── 분류 기준 (단건·묶음 프롬프트 공통) ───────────────────────────────────────
 # 예전 기준은 "글쓴이가 드러낸 감정"이었다. 그러면 먹튀 신고·유저 뒷담·퇴근 인사가 부정·긍정에 섞이고,
 # 게임 문제를 담담하게 정리한 글은 중립으로 빠진다. 지금은 "게임 자체에 대한 평가"만 센다.
+# 모델은 게임 용어가 보이면 사람을 욕하는 글도 게임 비판으로 읽는다. 그래서 누구·무엇을 두고 하는 말인지(about)를
+# 먼저 적게 하고, 예시도 비슷한 말이 대상에 따라 갈리는 쌍으로 넣었다.
 # 이 문구를 바꾸면 labels.CRITERIA_VERSION을 올리고 eval/LABELING_GUIDE.md도 같이 고칠 것.
 _CRITERIA = """\
-## target: 무엇에 대한 글인가 (가장 먼저 정하세요)
-- 게임: 아이온2 자체에 대한 글. 콘텐츠·던전·보상, 직업 밸런스·스킬, 장비·강화·재화·시세, 파티 구성·매칭,
-  버그·서버, 패치·업데이트, 운영·개발진·간담회, 과금·이벤트, 작업장·오토 방치, 득템·클리어 같은 플레이 결과,
-  게임을 접거나 쉬겠다는 이야기
-- 유저: 게임이 아니라 사람에 대한 글. 특정 유저·파티원·길드 험담이나 신고(먹튀, 비매너), 유저끼리 다투거나 조롱하는 글,
-  게시판 분위기·도배·딱지·정지 이야기, 스트리머 개인 이야기
-- 기타: 아이온2와 상관없거나 무엇에 대한 글인지 알 수 없는 글. 일상·음식·인사, 다른 게임, PC·주변기기,
-  대상을 알 수 없는 욕설·감탄
-- 다른 게임과 비교해 아이온2를 비판하거나 칭찬하는 글은 "게임"
-- 사람 이야기라도 원인이 게임에 있으면(직업 성능 때문에 파티에서 거절, 작업장 방치) "게임"
-- board가 직업명이면 대개 그 직업에 대한 "게임" 글
+글마다 about → target → sentiment 순서로 정하세요.
 
-## sentiment: 게임에 대한 평가 (말투가 아니라 내용으로 판단하세요)
-- target이 "유저"나 "기타"면 감정이 아무리 강해도 neutral
-- negative: 게임의 문제를 말하는 글. 불만·비판·실망, 버그·오류, 밸런스 문제, 운영·패치 비판,
-  너프·상향·삭제·수정 요구, 접겠다는 말
-  - 담담하거나 정중한 말투, 문제점 정리·건의 형식이어도 문제를 지적하면 negative
-  - 질문 형식이어도 불만·비꼼이 담기면 negative (예: "이걸 패치라고 한 거임?")
+## about: 글쓴이가 누구·무엇을 두고 하는 말인가 (2~10자)
+- 사람이면 사람인 것이 드러나게 적으세요. 예: "공팟 파티원", "검성 유저들", "개발진"
+- 게임이면 화제가 된 것을 적으세요. 예: "궁성 딜", "성역 보상", "강화 확률"
+- 제목만으로 알 수 없으면 "불명". board를 보고 짐작해서 채우지 마세요
+
+## target: about이 어디에 속하는가
+- 유저: 개발진이 아닌 사람에 대한 글. 파티원, 특정 유저·길드, 어느 직업을 하는 사람들, 게시판 사람들, 스트리머.
+  실력 탓, 험담, 신고, 조롱, 다른 유저에게 "징징대지 마라"·"접어라" 하는 말이 모두 여기입니다
+- 운영: 개발사·개발진(엔씨, 남준)과 그들이 하는 일. 패치·업데이트 방향, 소통·라방·간담회, 과금·이벤트, 작업장 단속.
+  이유 없이 개발진을 욕하기만 해도 운영입니다
+- 게임: 게임 그 자체. 직업 성능·스킬, 던전·보상·난이도, 장비·강화·재화·시세, 파티 구성·매칭, 버그·서버,
+  스펙·세팅·공략, 득템·클리어, 게임을 접거나 계속하는 이야기
+- 기타: 아이온2와 상관없는 글. 일상·음식·인사, 다른 게임, PC·휴대폰, 게시판 딱지·도배·정지 이야기
+- 불명: 누구·무엇 때문인지 알 수 없는 욕설·감탄·푸념, 말이 끊겨 뜻을 알 수 없는 글
+
+헷갈릴 때:
+- 게임 용어가 있어도 화살이 사람을 향하면 유저. 직업·딜·던전이라는 말만 보고 게임으로 정하지 마세요
+- 직업이 약해서 거절당한다, 작업장을 왜 안 잡느냐처럼 원인이 게임·운영에 있으면 게임·운영
+- 다른 게임과 비교해 아이온2를 탓하거나 칭찬하면 게임·운영
+- 주어가 없어도 "할 게 없다", "노잼", "접는다"처럼 게임 이야기가 분명하면 게임
+
+## sentiment: 게임·운영에 대한 평가 (말투가 아니라 내용으로 판단하세요)
+- target이 유저·기타·불명이면 감정이 아무리 강해도 neutral
+- negative: 게임·운영의 문제를 말하는 글. 불만·비판·실망, 버그·오류, 밸런스 문제, 너프·상향·삭제·개선 요구,
+  개발진 비난, 망했다·접겠다는 말
+  - 담담하거나 정중한 말투, 문제점 정리·건의 형식이어도 negative
+  - 답을 몰라서가 아니라 따지려고 묻는 글도 negative (예: "이걸 패치라고 한 거임?")
   - 반어적 칭찬도 negative (예: "레전드 갓패치", "역시 게임 잘 만드네 ㅋㅋ")
-- positive: 게임에 대한 칭찬·재미·만족·기대, 득템·클리어·강화 성공의 기쁨, 패치·업데이트 환영, 공략·팁 나눔
-- neutral: 문제 제기도 칭찬도 아닌 글. 스펙·세팅·스킬 질문, 시세·일정 공유, 단순 관찰·근황
+- positive: 게임·운영에 대한 칭찬·재미·만족·기대, 득템·클리어·강화 성공의 기쁨, 패치 환영, 남에게 알려 주는 공략·팁
+- neutral: 문제 제기도 칭찬도 아닌 글
+  - 몰라서 묻는 글. 스펙·세팅·스킬 질문, "이거 버그인가요", "이 정도면 쓸 만한가요", "더 돌릴까요", "몇 단까지 가나요"
+  - 시세·일정·수치·다른 서버 소식, 단순 관찰·근황, "후기"·"결과"라고만 적어 좋았는지 알 수 없는 글
+  - 자기 실수나 사정 (바빠서·입대해서 접거나 쉰다는 글 포함)
 
-## 판단 예시 (title → target, sentiment)
-- "거래 먹튀 유저 신고합니다" → 유저, neutral
-- "어제 공팟에서 이상한 사람 만났네" → 유저, neutral
-- "내 게시판 딱지 언제 바뀌었지" → 기타, neutral
-- "퇴근하고 치킨 먹는다 ㅋㅋ" → 기타, neutral
-- "옆집 신작 영상 재밌어 보이네" → 기타, neutral
-- "옆집은 소통이라도 하는데 우린 뭐냐" → 게임, negative
-- "남툴 문제점 한번 정리해 봤습니다" → 게임, negative
-- "살성 은신 판정 개선 건의" → 게임, negative
-- "드디어 무기 강화 성공" → 게임, positive
-- "마도성 초반 스킬 뭐 찍나요" → 게임, neutral
+## 판단 예시 (title → about / target / sentiment)
+- "공팟 사람들 딜 수준 왜 이러냐" → 공팟 파티원 / 유저 / neutral
+- "살성 딜 수준이 왜 이러냐" → 살성 딜 / 게임 / negative
+- "궁성 유저들 또 징징대기 시작했네" → 궁성 유저들 / 유저 / neutral
+- "궁성만 또 상향에서 빠졌네" → 궁성 상향 / 게임 / negative
+- "스펙도 안 되면서 파티 신청하는 사람들" → 파티 신청자 / 유저 / neutral
+- "치유성이라고 또 파티에서 거절당함" → 치유성 성능 / 게임 / negative
+- "불평할 거면 그냥 접어라 좀" → 불평하는 유저 / 유저 / neutral
+- "이번 달까지만 하고 접는다" → 게임 이탈 / 게임 / negative
+- "하 진짜 답이 없다" → 불명 / 불명 / neutral
+- "남준아 진짜 답이 없다" → 개발진 / 운영 / negative
+- "이거 혹시 버그인가요" → 버그 여부 / 게임 / neutral
+- "이 버그는 언제 고칠 건데" → 버그 방치 / 게임 / negative
+- "실수로 보상 안 받고 나왔다" → 내 실수 / 게임 / neutral
+- "이걸 보상이라고 주는 거임?" → 보상 / 게임 / negative
+- "이 옵션이면 쓸 만한가요" → 장비 옵션 / 게임 / neutral
+- "드디어 원하던 옵션 떴다" → 장비 옵션 / 게임 / positive
+- "옆집 신작 영상 재밌어 보이네" → 다른 게임 / 기타 / neutral
+- "옆집은 소통이라도 하는데 우린 뭐냐" → 운영 소통 / 운영 / negative
+- "거래 먹튀 유저 신고합니다" → 먹튀 유저 / 유저 / neutral
+- "내 게시판 딱지 언제 바뀌었지" → 게시판 딱지 / 기타 / neutral
+- "퇴근하고 치킨 먹는다 ㅋㅋ" → 일상 / 기타 / neutral
+- "남툴 문제점 한번 정리해 봤습니다" → 남툴 / 게임 / negative
+- "살성 은신 판정 개선 건의" → 살성 은신 / 게임 / negative
+- "작업장은 대체 언제 잡냐" → 작업장 단속 / 운영 / negative
+- "접속해도 할 게 없네" → 할 거리 / 게임 / negative
+- "이번 던전 재밌게 잘 만들었네" → 신규 던전 / 게임 / positive
+- "초보용 스킬 순서 정리해 드려요" → 스킬 공략 / 게임 / positive
+- "마도성 초반 스킬 뭐 찍나요" → 마도성 스킬 / 게임 / neutral
 
 ## 자주 나오는 은어
-남툴=게임이 보여 주는 전투력(예상 딜) 수치, 남준=개발 총괄, 직변권·클체=직업 변경권, 폿·서폿=치유성·호법성,
-깔개=성능이 가장 낮은 직업, 배럭=부캐 여러 개 돌리기, 방독면=아웃랜드 콘텐츠의 아이템, 작업장·응우옌=재화를 파는 봇 집단,
-스머=스트리머, 옆집=다른 게임(주로 로스트아크)"""
+남툴=게임이 보여 주는 전투력(예상 딜) 수치, 남준·인섭=개발진, 직변권·클체=직업 변경권, 폿·서폿=치유성·호법성,
+수검호치=수호성·검성·호법성·치유성, 거절성·추방성=파티에서 잘 안 받아 주는 직업, 깔개=성능이 가장 낮은 직업,
+검퇘지·궁저씨=그 직업을 하는 유저를 낮춰 부르는 말, 눕다·드러눕다=자기 직업을 올려 달라고 떼쓰다,
+숙코=실력이 낮은 사람, ㅁㅌㅊ=이 정도면 어떠냐고 묻는 말, 벌서다=파티를 구하느라 오래 기다리다, 배럭=부캐 여러 개 돌리기,
+작업장·응우옌=재화를 파는 봇 집단, 쌀먹·쌀숭이=게임 재화를 팔아 돈 버는 사람, 엄거래=현금 거래, 스머=스트리머,
+방독면=아웃랜드 콘텐츠의 아이템, 옆집·로벤=다른 게임(주로 로스트아크)과 그 게시판, 아벤=이 게시판"""
 
 
 # {{ }} 로 중괄호 이스케이프 — .format()이 criteria/title/body만 치환
@@ -167,7 +204,8 @@ _PROMPT_TEMPLATE = """\
 
 ## 출력 형식 (JSON만, 다른 텍스트 없이)
 {{
-  "target": "게임" | "유저" | "기타",
+  "about": "누구·무엇을 두고 하는 말인지 2~10자",
+  "target": "게임" | "운영" | "유저" | "기타" | "불명",
   "sentiment": "positive" | "negative" | "neutral",
   "categories": ["카테고리1"],
   "issue_summary": "한국어 1~2문장 요약",
@@ -179,37 +217,37 @@ _PROMPT_TEMPLATE = """\
 --- 예시 1 (negative - 게임사 비판) ---
 제목: 이게다 운영진때문임 진짜
 본문: (없음)
-결과: {{"target": "게임", "sentiment": "negative", "categories": ["커뮤니티"], "issue_summary": "운영진 탓으로 게임 문제를 돌리는 불만 글.", "keywords": ["운영진", "비난"]}}
+결과: {{"about": "운영진", "target": "운영", "sentiment": "negative", "categories": ["커뮤니티"], "issue_summary": "운영진 탓으로 게임 문제를 돌리는 불만 글.", "keywords": ["운영진", "비난"]}}
 
 --- 예시 2 (negative - 게임 이탈) ---
 제목: 싀벌꺼 접을란다
 본문: (없음)
-결과: {{"target": "게임", "sentiment": "negative", "categories": ["기타"], "issue_summary": "게임에 대한 극도의 불만으로 게임 포기 선언.", "keywords": ["포기", "불만"]}}
+결과: {{"about": "게임 이탈", "target": "게임", "sentiment": "negative", "categories": ["기타"], "issue_summary": "게임에 대한 극도의 불만으로 게임 포기 선언.", "keywords": ["포기", "불만"]}}
 
 --- 예시 3 (negative - 버그 비판) ---
 제목: 마도성 스킬 쿨다운 버그 아직도 안 고쳐짐 언제 고쳐요
 본문: 어제 패치 이후로 쿨다운이 표시랑 달라요
-결과: {{"target": "게임", "sentiment": "negative", "categories": ["버그오류", "클래스밸런스"], "issue_summary": "마도성 스킬 쿨다운 버그가 패치 후에도 지속되어 불만 제기.", "keywords": ["마도성", "쿨다운", "버그", "패치"]}}
+결과: {{"about": "마도성 쿨다운 버그", "target": "게임", "sentiment": "negative", "categories": ["버그오류", "클래스밸런스"], "issue_summary": "마도성 스킬 쿨다운 버그가 패치 후에도 지속되어 불만 제기.", "keywords": ["마도성", "쿨다운", "버그", "패치"]}}
 
 --- 예시 4 (positive - 성공) ---
 제목: 아르카나 완료 ㅠㅠ 드디어 졸업합니다
 본문: (없음)
-결과: {{"target": "게임", "sentiment": "positive", "categories": ["콘텐츠"], "issue_summary": "아르카나 콘텐츠 완료에 대한 성취감 표현.", "keywords": ["아르카나", "졸업", "완료"]}}
+결과: {{"about": "아르카나 완료", "target": "게임", "sentiment": "positive", "categories": ["콘텐츠"], "issue_summary": "아르카나 콘텐츠 완료에 대한 성취감 표현.", "keywords": ["아르카나", "졸업", "완료"]}}
 
 --- 예시 5 (positive - 공략 공유) ---
 제목: 호법성 초보용 스킬 트리 추천해드립니다
 본문: 저도 처음엔 어려웠는데 이렇게 찍으니 훨씬 편해요
-결과: {{"target": "게임", "sentiment": "positive", "categories": ["콘텐츠", "커뮤니티"], "issue_summary": "호법성 스킬 트리 공략 정보 공유.", "keywords": ["호법성", "스킬트리", "초보"]}}
+결과: {{"about": "호법성 스킬 트리", "target": "게임", "sentiment": "positive", "categories": ["콘텐츠", "커뮤니티"], "issue_summary": "호법성 스킬 트리 공략 정보 공유.", "keywords": ["호법성", "스킬트리", "초보"]}}
 
 --- 예시 6 (neutral - 질문) ---
 제목: pvp 명중셋 회피셋 치명타 몇 나오시나요?
 본문: (없음)
-결과: {{"target": "게임", "sentiment": "neutral", "categories": ["콘텐츠"], "issue_summary": "PVP 장비 세팅 치명타 수치 문의.", "keywords": ["pvp", "명중", "회피", "치명타"]}}
+결과: {{"about": "PVP 세팅", "target": "게임", "sentiment": "neutral", "categories": ["콘텐츠"], "issue_summary": "PVP 장비 세팅 치명타 수치 문의.", "keywords": ["pvp", "명중", "회피", "치명타"]}}
 
 --- 예시 7 (neutral - 게임이 아니라 사람 이야기) ---
 제목: 어제 공팟에서 이상한 사람 만났네
 본문: (없음)
-결과: {{"target": "유저", "sentiment": "neutral", "categories": ["커뮤니티"], "issue_summary": "파티에서 만난 유저에 대한 이야기.", "keywords": ["파티"]}}
+결과: {{"about": "공팟 파티원", "target": "유저", "sentiment": "neutral", "categories": ["커뮤니티"], "issue_summary": "파티에서 만난 유저에 대한 이야기.", "keywords": ["파티"]}}
 
 --- 분석 대상 ---
 제목: {title}
@@ -277,15 +315,18 @@ def _log_fallback(post: dict, fallback_type: str, raw_value: str, model: str) ->
         logger.warning("폴백 로그 저장 실패 (type=%s): %s", fallback_type, exc)
 
 
-def _apply_target(target: object, sentiment: str, topic: str | None) -> tuple[str, str | None]:
-    """대상이 게임이 아닌 글은 중립으로 바꾸고 이슈에서 뺀다.
+def _apply_rules(target: object, sentiment: str, topic: str | None) -> tuple[str, str | None]:
+    """프롬프트에 적은 규칙 두 개를 코드에서 한 번 더 지킨다 — 모델이 가끔 잊기 때문이다.
 
-    프롬프트에도 같은 규칙이 있지만, 욕설이 섞인 글은 모델이 규칙을 잊고 부정으로 답하곤 한다.
+    1. 게임·운영에 대한 글이 아니면 중립이다. 욕설이 섞이면 모델은 대상과 상관없이 부정으로 답하곤 한다.
+    2. 의견이 없는(중립) 글에는 이슈 이름을 붙이지 않는다. 스펙 질문에까지 비슷한 이름이 붙어
+       '주요 이슈' 순위를 채웠다.
+
     target이 없거나 모르는 값이면 게임 글로 보고 모델의 답을 그대로 둔다.
     """
-    if target in VALID_TARGETS and target != TARGET_GAME:
-        return "neutral", None
-    return sentiment, topic
+    if target in VALID_TARGETS and target not in COUNTED_TARGETS:
+        sentiment = "neutral"
+    return sentiment, None if sentiment == "neutral" else topic
 
 
 def classify_post(post: dict) -> dict | None:
@@ -354,7 +395,7 @@ def classify_post(post: dict) -> dict | None:
             llm_stats.fallbacks["category_filtered"] += 1
 
         issue_summary = (result.get("issue_summary") or "").strip() or None
-        sentiment, issue_summary = _apply_target(result.get("target"), sentiment, issue_summary)
+        sentiment, issue_summary = _apply_rules(result.get("target"), sentiment, issue_summary)
         keywords = [str(k) for k in (result.get("keywords") or [])][:5]
 
         return {
@@ -384,12 +425,21 @@ _BATCH_PROMPT = """\
 
 ## categories (최대 2개): 클래스밸런스, 버그오류, 콘텐츠, 이벤트과금, 커뮤니티, 기타
 
-## topic: 게임 이슈 이름 (target이 "게임"일 때만)
-  - 무엇이 문제이거나 화제인지 드러나는 "대상 + 쟁점" 형식의 짧은 명사구 (2~3단어, 12자 이내)
-  - 예: "정령성 밸런스", "성역 난이도", "비탄 보상", "강화 확률", "서버 오류", "작업장 방치", "파티 구인난",
-    "PVP 밸런스", "직업 변경권", "운영 소통", "패치 방향", "게임 이탈"
-  - 구체적 수치·닉네임·욕설은 빼고, 같은 이슈의 글에는 반드시 똑같은 topic 문자열을 쓰세요
-  - target이 "유저"·"기타"이거나, 개인 스펙·세팅·스킬 질문처럼 이슈라 할 것이 없으면 빈 문자열 ""
+## topic: 게임 이슈 이름 (sentiment가 positive·negative인 글에만, neutral이면 언제나 "")
+  - 제목이 실제로 말하는 문제나 칭찬거리에 이름을 붙이세요. 내용이 다른데 비슷해 보이는 이름을 억지로 고르지 마세요
+  - 무엇 때문인지 제목에 없는 글(개발진 욕만 있는 글 등), 개인의 득템·클리어 자랑, 공략·팁은 ""
+  - "대상 + 쟁점" 형식의 짧은 명사구 (2~3단어, 12자 이내). 구체적 수치·닉네임·욕설은 빼세요
+  - 칭찬 글과 불만 글이 한 이슈로 묶이게 "불만", "성공", "호평" 같은 평가말은 넣지 마세요
+  - 같은 이슈에는 반드시 똑같은 문자열을 쓰세요. 자주 나오는 이슈는 아래 이름으로 통일하고, 맞는 것이 없으면 새로 지으세요
+    - "<직업명> 밸런스": 한 직업의 딜·스킬·생존력, 상향·너프 (예: "궁성 밸런스")
+      직업명은 검성·수호성·살성·궁성·마도성·정령성·치유성·호법성·권성
+    - "<직업명> 버그": 한 직업 스킬의 오류 (예: "정령성 버그")
+    - "직업 간 밸런스": 여러 직업 비교, 밸런스 패치 전반 / "PVP 밸런스": 유저끼리 싸울 때의 유불리
+    - "<콘텐츠명> 난이도", "<콘텐츠명> 보상" (예: "성역 난이도", "비탄 보상")
+    - "강화 확률", "아이템 드롭률", "키나 수급", "과금 유도", "직업 변경권", "파티 구인난", "작업장 방치", "남툴 기준"
+    - "서버 문제": 렉·튕김·점검 / "콘텐츠 부족": 할 것이 없다 / "숙제 부담": 매일 할 것이 많아 지친다
+    - "운영 소통": 라방·간담회·공지·답변에 대한 평가 / "게임 이탈": 접겠다, 사람이 줄었다, 망했다
+    - "패치 방향": 업데이트 전반에 대한 평가. 직업이나 콘텐츠 하나에 대한 글이면 위의 이름을 쓰세요
   - "커뮤니티", "유저 성향", "콘텐츠", "기타 질문"처럼 무슨 일인지 알 수 없는 이름은 쓰지 마세요
 {known_topics}
 ## keywords: 핵심 명사 최대 4개 (직업명, 콘텐츠명, 스킬·시스템명)
@@ -400,21 +450,22 @@ _BATCH_PROMPT = """\
 {items}
 """
 
-# target을 sentiment보다 앞에 둔다 — 모델이 "무엇에 대한 글인가"를 먼저 정한 뒤 평가를 고르게.
+# 모델은 필드를 순서대로 써 내려간다. 무엇을 두고 하는 말인지(about) 적고, 대상(target)을 정한 뒤에 평가를 고르게 한다.
 _BATCH_SCHEMA = {
     "type": "ARRAY",
     "items": {
         "type": "OBJECT",
         "properties": {
             "id": {"type": "INTEGER"},
+            "about": {"type": "STRING"},
             "target": {"type": "STRING", "enum": VALID_TARGETS},
             "sentiment": {"type": "STRING", "enum": sorted(VALID_SENTIMENTS)},
             "categories": {"type": "ARRAY", "items": {"type": "STRING", "enum": VALID_CATEGORIES}},
             "topic": {"type": "STRING"},
             "keywords": {"type": "ARRAY", "items": {"type": "STRING"}},
         },
-        "required": ["id", "target", "sentiment", "categories", "topic", "keywords"],
-        "propertyOrdering": ["id", "target", "sentiment", "categories", "topic", "keywords"],
+        "required": ["id", "about", "target", "sentiment", "categories", "topic", "keywords"],
+        "propertyOrdering": ["id", "about", "target", "sentiment", "categories", "topic", "keywords"],
     },
 }
 
@@ -434,7 +485,7 @@ def build_batch_prompt(posts: list[dict], known_topics: list[str] | None = None)
     ]
     hint = ""
     if known_topics:
-        hint = "  - 아래 기존 topic 중 맞는 것이 있으면 그대로 재사용: " + " / ".join(known_topics) + "\n"
+        hint = "  - 최근에 쓴 이름 (정확히 같은 이슈일 때만 그대로 쓰세요): " + " / ".join(known_topics) + "\n"
     return _BATCH_PROMPT.format(
         criteria=_CRITERIA, known_topics=hint, items=json.dumps(items, ensure_ascii=False),
     )
@@ -490,7 +541,7 @@ def _clean_batch_item(item: dict, post: dict, model: str) -> dict:
     if topic and is_generic_topic(topic):
         topic = None
     target = item.get("target")
-    sentiment, topic = _apply_target(target, sentiment, topic)
+    sentiment, topic = _apply_rules(target, sentiment, topic)
     keywords = [str(k).strip() for k in (item.get("keywords") or []) if str(k).strip()][:5]
     return {
         "target": target,  # DB에는 저장하지 않는다 — 실행 로그에서 비율을 보기 위한 값

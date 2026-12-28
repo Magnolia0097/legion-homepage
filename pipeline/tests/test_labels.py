@@ -43,12 +43,12 @@ def test_is_generic_topic(name, generic):
     assert labels.is_generic_topic(name) is generic
 
 
-def test_topics_suggested_in_the_prompt_are_not_dropped_as_generic():
+def test_topics_suggested_in_the_prompt_survive_our_own_rules():
     """프롬프트가 권하는 이름을 코드가 걸러 내면 그 이슈는 순위에서 통째로 사라진다."""
-    section = classifier._BATCH_PROMPT.split("자주 나오는 이슈는")[1].split("이름은 쓰지 마세요")[0]
-    suggested = [n for n in re.findall(r'"([^"<>]+)"', section.rsplit('- "커뮤니티"', 1)[0])]
-    assert len(suggested) > 15
-    assert [n for n in suggested if labels.is_generic_topic(n)] == []
+    section = classifier._BATCH_PROMPT.split("자주 나오는 이슈는")[1].split('- "커뮤니티"')[0]
+    suggested = [n for n in re.findall(r'"([^"]+)"', section) if "<" not in n]
+    assert {"직업 간 밸런스", "초월 난이도", "전후방 피해", "패치 방향"} <= set(suggested)
+    assert [n for n in suggested if labels.is_generic_topic(n) or len(n) > 12] == []  # 12자 이내도 프롬프트의 규칙
 
 
 def _query_mock(rows: list[dict]) -> MagicMock:

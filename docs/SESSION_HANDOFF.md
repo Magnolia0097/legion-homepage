@@ -58,6 +58,7 @@
 - ✅ 도둑잡기를 표정으로 속이는 심리전 게임으로 새로 만듦 — `docs/learning/14-thief-game.md`
 - ✅ 여론 분류 기준을 "게임 자체에 대한 평가"로 바꿈 (옛 글은 약 2주에 걸쳐 재분류) — `docs/learning/06-llm-classification.md`
 - ✅ 여론 분류 기준 다듬기(v3): 유저 험담·대상을 알 수 없는 글은 중립, 이슈 이름은 긍정·부정 글에만 — `docs/learning/06-llm-classification.md`
+- ✅ 여론 분류 기준 다듬기(v4): "패치 방향"에 몰리던 이슈 이름을 나누고, 바꿔 달라는 요구와 "예전이 나았다"는 부정으로 — `docs/learning/06-llm-classification.md`
 - ✅ 반응 탭: 추이의 주별·월별 보기와 총 게시글 수 토글, 실제와 어긋나던 글 수 수정 — `docs/learning/10-frontend-dashboard.md`
 
 ### 다음 Task

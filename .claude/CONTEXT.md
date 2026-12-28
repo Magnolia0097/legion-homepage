@@ -125,6 +125,11 @@
   - 이슈 이름은 긍정·부정 글에만 붙인다. 자주 나오는 이슈는 정해 둔 이름으로 통일
   - 재분류는 최신 글부터 다시 시작 (`CRITERIA_VERSION = 3`)
   - 학습 문서: `docs/learning/06-llm-classification.md`
+- ✅ 여론 분류 기준 다듬기(v4): "패치 방향"에 몰리던 이슈 이름을 나눔 (2026-12-29)
+  - 전후방 피해·편의성 개선·<콘텐츠명> 완성도/개편 등으로 세분, 던전 이름은 종류(성역·초월·원정·시련)로 통일
+  - 바꿔 달라는 요구와 "예전이 나았다"는 부정, 불만이 붙은 팁도 부정, 한마디 조언은 중립
+  - 재분류는 최신 글부터 다시 시작 (`CRITERIA_VERSION = 4`)
+  - 학습 문서: `docs/learning/06-llm-classification.md`
 - ✅ 반응 탭: 추이의 주별·월별 보기와 총 게시글 수 토글, 실제와 어긋나던 글 수 수정 (2026-12-27)
   - 하루치 집계를 화면에서 더한다: `frontend/lib/voiceTrend.ts` (DB 변경 없음, `cd frontend && npm test`)
   - 직업별 반응과 원문 목록은 최신 글 몇 건이 아니라 그 기간의 글 전부를 센다: `frontend/components/voice/{ClassBoard,PostList}.tsx`

@@ -20,7 +20,7 @@ from google.genai import types
 from ..config import get_settings
 from ..db import get_supabase
 from ..retry import call_with_retry
-from .labels import current_label, is_generic_topic
+from .labels import current_label, is_generic_topic, match_topic_to_title
 
 logger = logging.getLogger(__name__)
 
@@ -557,8 +557,9 @@ def _clean_batch_item(item: dict, post: dict, model: str) -> dict:
         llm_stats.fallbacks["category_filtered"] += 1
 
     topic = " ".join(str(item.get("topic") or "").split())[:_TOPIC_MAX_LEN] or None
-    if topic and is_generic_topic(topic):
-        topic = None
+    if topic:
+        topic = match_topic_to_title(topic, title)
+        topic = None if is_generic_topic(topic) else topic
     target = item.get("target")
     sentiment, topic = _apply_rules(target, sentiment, topic)
     keywords = [str(k).strip() for k in (item.get("keywords") or []) if str(k).strip()][:5]

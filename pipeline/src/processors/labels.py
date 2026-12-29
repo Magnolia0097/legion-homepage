@@ -43,11 +43,53 @@ def outdated_labels() -> list[str]:
     return [*RULE_BASED_MODELS, *LLM_MODELS, *old]
 
 
+# 제목에 나온 이름 → 콘텐츠 종류. 새 던전이 나오면 여기에 더한다(빠뜨리면 모델이 고른 이름이 그대로 쓰인다).
+_CONTENT_WORDS = {
+    "원정": ("원정", "아르카니스", "우루구구", "1인던전", "1인 던전"),
+    "초월": ("초월", "에라쿠스", "노이란"),
+    "성역": ("성역", "루드라", "루챌", "루첼", "무스펠", "비탄"),
+    "시련": ("시련", "불신"),
+    "악몽": ("악몽",),
+    "아웃랜드": ("아웃랜드",),
+    "어비스": ("어비스", "아티쟁"),
+    "시공": ("시공",),
+    "전장": ("전장",),
+}
+_CONTENT_NAMES = frozenset({"콘텐츠", *(w for words in _CONTENT_WORDS.values() for w in words)})
+_CONTENT_ISSUES = ("난이도", "보상", "완성도", "개편", "버그")
+
+# 뜻이 넓은 "패치 방향"이 붙었어도 제목에 이 말이 있으면 더 분명한 이름을 쓴다.
+_CLEARER_NAMES = (
+    ("콜라보", "콜라보 이벤트"), ("밸패", "직업 간 밸런스"), ("외형", "장비 외형"),
+    ("전후피", "전후방 피해"), ("전후방", "전후방 피해"),
+)
+
+
+def match_topic_to_title(topic: str, title: str) -> str:
+    """모델이 고른 이슈 이름을 제목에 적힌 말에 맞춘다.
+
+    모델은 던전의 종류를 자주 헷갈리고(아르카니스 이야기에 "초월 난이도"), 마땅한 이름이 안 떠오르면
+    "패치 방향"이나 "콘텐츠 개편"으로 뭉뚱그린다. 제목에 콘텐츠가 여러 종류 나오면 모델의 답을 그대로 둔다.
+    """
+    kinds = [kind for kind, words in _CONTENT_WORDS.items() if any(w in title for w in words)]
+    only = kinds[0] if len(kinds) == 1 else None
+    if topic == "패치 방향":
+        for word, name in _CLEARER_NAMES:
+            if word in title:
+                return name
+        return f"{only} 개편" if only else topic
+    name, _, issue = topic.partition(" ")
+    if only and name in _CONTENT_NAMES and issue in _CONTENT_ISSUES:
+        return f"{only} {issue}"
+    return topic
+
+
 # 무슨 일이 있는지 알려 주지 않는 이름. 여러 글이 한데 묶여 늘 '주요 이슈' 1위를 차지했다.
 _GENERIC_WORDS = ("커뮤니티", "유저 성향", "유저성향", "기타", "잡담", "질문", "문의", "공략", "팁", "자랑")
 _GENERIC_NAMES = frozenset({
     "클래스밸런스", "버그오류", "콘텐츠", "이벤트과금",  # 카테고리 이름 그대로
     "게임", "유저", "정보", "일상", "인벤", "던전 레이드 정보", "직업 선택",
+    *(f"콘텐츠 {issue}" for issue in _CONTENT_ISSUES),  # 어느 콘텐츠인지 모르는 이름
 })
 
 

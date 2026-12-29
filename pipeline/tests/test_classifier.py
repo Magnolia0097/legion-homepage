@@ -431,6 +431,19 @@ def test_batch_keeps_topics_only_for_opinions_with_a_clear_issue(mock_get_client
     assert results[101]["sentiment"] == "negative"  # 이름만 버리고 감정은 그대로 둔다
 
 
+@patch("src.processors.classifier._get_client")
+def test_batch_matches_issue_names_to_the_title(mock_get_client, fresh_llm_state):
+    """던전의 종류를 틀린 이름은 제목에 맞추고, 어느 콘텐츠인지 모르는 이름은 버린다."""
+    answer = {"about": "x", "target": "게임", "sentiment": "negative", "categories": [], "keywords": []}
+    mock_get_client.return_value = _mock_client(json.dumps([
+        {"id": 1, "topic": "초월 난이도", **answer}, {"id": 2, "topic": "콘텐츠 개편", **answer}]))
+    results = clf.classify_batch([_queue_post(1, "아르카니스 두 번째 보스 너무 어려운데"),
+                                  _queue_post(2, "보스 방까지 가는 길이 너무 길다")])
+
+    assert [results[i]["issue_summary"] for i in (1, 2)] == ["원정 난이도", None]
+    assert results[2]["sentiment"] == "negative"  # 이름만 버리고 감정은 그대로 둔다
+
+
 def test_batch_schema_asks_what_the_post_is_about_first():
     """모델은 필드를 순서대로 써 내려간다 — 대상을 먼저 정해야 감정 판단에 반영된다."""
     item = clf._BATCH_SCHEMA["items"]

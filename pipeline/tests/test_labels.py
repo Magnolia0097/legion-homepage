@@ -37,10 +37,37 @@ def test_every_model_in_use_is_registered():
 @pytest.mark.parametrize(("name", "generic"), [
     ("커뮤니티", True), ("커뮤니티 유저 성향", True), ("콘텐츠", True), ("기타 질문", True),
     ("스펙 공유 질문", True), ("클래스밸런스", True), ("공략·팁 나눔", True), ("아이템 자랑", True),
-    ("검성 밸런스", False), ("성역 난이도", False), ("운영 불만", False), ("신규 콘텐츠 부족", False),
+    ("콘텐츠 개편", True),
+    ("검성 밸런스", False), ("성역 난이도", False), ("운영 불만", False), ("신규 콘텐츠 부족", False), ("콘텐츠 부족", False),
 ])
 def test_is_generic_topic(name, generic):
     assert labels.is_generic_topic(name) is generic
+
+
+@pytest.mark.parametrize(("topic", "title", "expected"), [
+    # 던전의 종류를 틀렸으면 제목에 맞춘다
+    ("초월 난이도", "아르카니스 두 번째 보스 너무 어려운데", "원정 난이도"),
+    ("루드라 보상", "루드라 보상 이게 최선이냐", "성역 보상"),
+    ("콘텐츠 개편", "전장은 이제 없앨 때가 됐다", "전장 개편"),
+    # 알 수 없거나 여러 종류면 모델의 답을 그대로 둔다
+    ("원정 난이도", "두 번째 보스가 너무 어려운데", "원정 난이도"),
+    ("초월 난이도", "원정도 초월도 너무 어려운데", "초월 난이도"),
+    # "패치 방향"은 제목에 더 분명한 말이 없을 때만 남는다
+    ("패치 방향", "콜라보 또 한다는 게 말이 되냐", "콜라보 이벤트"),
+    ("패치 방향", "시공 규칙을 왜 이렇게 바꿨는지", "시공 개편"),
+    ("패치 방향", "이번 패치 내용 전부 실망이다", "패치 방향"),
+    # 콘텐츠 이슈가 아닌 이름은 건드리지 않는다
+    ("궁성 밸런스", "궁성은 원정만 가면 왜 이러냐", "궁성 밸런스"),
+    ("콘텐츠 부족", "원정 말고는 할 게 없다", "콘텐츠 부족"),
+])
+def test_topic_follows_the_words_in_the_title(topic, title, expected):
+    assert labels.match_topic_to_title(topic, title) == expected
+
+
+def test_corrected_names_survive_the_generic_filter():
+    fixed = [name for _, name in labels._CLEARER_NAMES]
+    fixed += [f"{kind} {issue}" for kind in labels._CONTENT_WORDS for issue in labels._CONTENT_ISSUES]
+    assert [n for n in fixed if labels.is_generic_topic(n)] == []
 
 
 def test_topics_suggested_in_the_prompt_survive_our_own_rules():
